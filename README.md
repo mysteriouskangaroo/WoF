@@ -8,7 +8,7 @@ A standalone Windows engine for the 1987 ShareData Wheel of Fortune game, preser
 
 Extract the ZIP into a writable folder and run `WheelOfFortune/wof.exe`. Everything needed to play is bundled; no DOSBox or developer tools are required. See [release downloads and upgrade instructions](releases/README.md).
 
-This repository contains the development source. Loose original game files, personal collections and build outputs stay private; the player ZIP under `releases/` intentionally bundles the runtime assets and current puzzle collection, with a fresh champion list and no shared puzzle history.
+This repository contains the development source. Loose original game files, private imports and build outputs stay private. The default `PUZZLES.CSV` and optional `puzzles-gamers.csv` collections are tracked in this repository; the player ZIP under `releases/` bundles the runtime assets and default collection, with a fresh champion list and no shared puzzle history.
 
 - Read up to 100,000 playable puzzles directly from an editable CSV.
 - Accept custom categories, with display limits that protect the original screen layout.
@@ -23,6 +23,8 @@ This repository contains the development source. Loose original game files, pers
 - Correct the detached pixel in both front-facing Vanna sprites.
 
 ## Play and edit puzzles
+
+`PUZZLES.CSV` is the original default collection restored from the 1.0.2 release. The contributed arcade collection is kept separately as `puzzles-gamers.csv`; the game does not load it automatically. To play that collection, back up your active `PUZZLES.CSV`, then copy `puzzles-gamers.csv` over it in the playing folder. Neither collection needs conversion.
 
 Keep `wof.exe`, `PUZZLES.CSV`, `girl.dat`, `wheels.dat`, `values.dat`, `champs.dat` and `clist.dat` together. Launch from a command prompt, Explorer or `Play.bat`:
 

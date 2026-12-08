@@ -1,9 +1,9 @@
-# Local game data, originals, user puzzles and installed dependencies.
+# Local game data, originals, private puzzle imports and installed dependencies.
+# The default PUZZLES.CSV and optional puzzles-gamers.csv are tracked collections.
 *.exe
 *.dat
 *.zip
 *.dll
-PUZZLES.CSV
 new-puzzles.csv
 backup-*/
 upgrade/build/
