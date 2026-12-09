@@ -1,8 +1,8 @@
 # Player download
 
-[**Download WoF 1.2.4 for Windows**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.2.4-Windows.zip)
+[**Download WoF 1.2.5 for Windows**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.2.5-Windows.zip)
 
-Version 1.2.4 wraps longer puzzle categories across two right-aligned lines in the original font. Names that still do not fit end with ... on the second line. The time-remaining display may cover that line temporarily; the normal category redraw restores it afterward. Includes all 1.2.3 features, fixes and the cleaned default puzzle collection.
+Version 1.2.5 updates the optional gamer collection to 1,372 puzzles with clearer categories for game titles, characters, gamer names, hardware and gameplay terms. It includes the 31 reviewed category fixes: fictional Punch-Out!! characters, plural character pairs, Triathlakong as an event, hardware components, and singular/plural object labels. All 1.2.4 game features and fixes are included.
 
 Extract the entire ZIP into a writable folder and run `WheelOfFortune/wof.exe` or `Play.bat`. The ZIP includes the Windows game, artwork, default and arcade CSV collections, and player instructions. No developer tools or DOSBox are needed. Do not use GitHub's source-code ZIP as the player download.
 
