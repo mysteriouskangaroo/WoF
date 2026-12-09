@@ -1,7 +1,9 @@
-The game reads CSV files directly. At each new game it starts with PUZZLES.CSV.
-Use Browse to choose another CSV from any folder, Validate to check it, then
-Start game. Use default restores PUZZLES.CSV. The included puzzles-gamers.csv
-is optional. No puzzle rebuild, conversion or default-file replacement is needed.
+The game reads CSV files directly. At each new game, a DOS-style prompt shows
+PUZZLES.CSV and its playable count. F1 keeps it; F2 opens the Windows picker.
+Use Browse to choose another CSV, Validate to check it, and Use this file to
+return to the game prompt. Press F1 to continue. Cancel keeps the current file.
+Use default restores PUZZLES.CSV in the picker. The included puzzles-gamers.csv
+is optional. No puzzle rebuild, conversion or file replacement is needed.
 
 Required columns: PUZZLE,CATEGORY. Optional columns: DATE and TYPE (or ROUND).
 Other metadata columns are ignored.

@@ -2,7 +2,15 @@
 #pragma once
 static WCHAR selectedCsvPath[MAX_PATH], argumentCsvPath[MAX_PATH];
 static char baseHistoryPath[MAX_PATH], historyDirectoryArgument[MAX_PATH];
-static bool explicitHistoryPath, collectionProbeMode, collectionClaimProbe, forcePicker;
+static bool explicitHistoryPath, collectionProbeMode, collectionClaimProbe, forceCollectionMenu;
+static bool collectionMenuActive, collectionMenuValid, collectionMenuProbe;
+static WCHAR collectionMenuPath[MAX_PATH];
+static U16 collectionMenuProbeKey;
+static U16 nextKey(bool consume);
+static void convertPixels();
+static void artifact(const char *name, const void *data, U32 size);
+static void pixelRect(int x, int y, int width, int height, U32 color);
+static void pixelText(const char *text, int x, int y, int scale, U32 color);
 static U32 collectionTotal, collectionRegular;
 static const WCHAR *collectionError = L"";
 static unsigned wideLength(const WCHAR *text) {
@@ -242,11 +250,11 @@ static INT_PTR CALLBACK collectionDialog(HWND dialog, UINT message, WPARAM wp, L
                           COLLECTION_DEFAULT);
         collectionControl(dialog, L"BUTTON", L"Validate", WS_TABSTOP, 84, 124, 62, 18,
                           COLLECTION_VALIDATE);
-        collectionControl(dialog, L"BUTTON", L"Start game", WS_TABSTOP | BS_DEFPUSHBUTTON, 183, 124,
-                          74, 18, IDOK);
-        collectionControl(dialog, L"BUTTON", L"Exit", WS_TABSTOP, 263, 124, 67, 18, IDCANCEL);
+        collectionControl(dialog, L"BUTTON", L"Use this file", WS_TABSTOP | BS_DEFPUSHBUTTON, 183,
+                          124, 74, 18, IDOK);
+        collectionControl(dialog, L"BUTTON", L"Cancel", WS_TABSTOP, 263, 124, 67, 18, IDCANCEL);
         WCHAR path[MAX_PATH];
-        defaultCsvPath(path);
+        wideCopy(path, collectionMenuPath);
         SetDlgItemTextW(dialog, COLLECTION_PATH, path);
         collectionDialogValidate(dialog, false);
         return TRUE;
@@ -260,7 +268,7 @@ static INT_PTR CALLBACK collectionDialog(HWND dialog, UINT message, WPARAM wp, L
     int id = LOWORD(wp);
     if (id == COLLECTION_PATH && HIWORD(wp) == EN_CHANGE) {
         SetDlgItemTextW(dialog, COLLECTION_STATUS,
-                        L"Click Validate or Start game to check this file.");
+                        L"Click Validate or Use this file to check this file.");
         return TRUE;
     }
     if (id == IDCANCEL) {
@@ -330,7 +338,7 @@ static bool showCollectionDialog() {
     WORD *p = (WORD *)(dialog + 1);
     *p++ = 0;
     *p++ = 0;
-    const WCHAR *title = L"New game - puzzle collection";
+    const WCHAR *title = L"Change puzzle file";
     while ((*p++ = *title++)) {
     }
     *p++ = 9;
@@ -343,11 +351,123 @@ static bool showCollectionDialog() {
         exitCode = 1;
     return result == IDOK;
 }
+// The game stays paused on its own screen until the player chooses a file.
+// Rendering uses the same bitmap font and CGA palette as the native bonus UI.
+static void prepareCollectionMenu() {
+    defaultCsvPath(collectionMenuPath);
+    selectedCsvPath[0] = 0;
+    collectionTotal = collectionRegular = 0;
+    collectionMenuValid = chooseCollection(collectionMenuPath);
+}
+// Keep/change/exit decisions are separate from launching the modal picker so
+// headless checks can exercise the real input path without opening windows.
+static int collectionMenuInput(U16 key) {
+    U8 ch = (U8)key;
+    if (ch == 27)
+        return -1;
+    if (key == 0x3c00 || ch == 'c' || ch == 'C')
+        return 2;
+    if (key == 0x3b00 || ch == 13) {
+        collectionMenuValid = chooseCollection(collectionMenuPath);
+        return collectionMenuValid ? 1 : 0;
+    }
+    return 0;
+}
+static void collectionDisplay(const WCHAR *wide, char *text, unsigned limit, bool tail = false) {
+    unsigned n = wideLength(wide), first = 0;
+    if (n > limit && tail)
+        first = n - limit;
+    unsigned i = 0;
+    while (wide[first] && i < limit) {
+        WCHAR ch = wide[first++];
+        text[i++] = ch >= 32 && ch <= 126 ? (char)ch : '?';
+    }
+    text[i] = 0;
+    if (n > limit && i >= 3) {
+        unsigned dot = tail ? 0 : i - 3;
+        text[dot] = text[dot + 1] = text[dot + 2] = '.';
+    }
+}
+static void renderCollectionMenu(const U32 palette[4]) {
+    if (!collectionMenuActive)
+        return;
+    pixelRect(0, 198, 640, 202, palette[0]);
+    pixelRect(0, 198, 640, 2, palette[1]);
+    pixelText("PUZZLE FILE", 24, 212, 2, palette[2]);
+    const WCHAR *name = collectionMenuPath;
+    for (unsigned i = 0; collectionMenuPath[i]; i++)
+        if (collectionMenuPath[i] == '\\' || collectionMenuPath[i] == '/')
+            name = collectionMenuPath + i + 1;
+    char text[128];
+    collectionDisplay(name, text, 37);
+    pixelText(text, 24, 238, 2, palette[3]);
+    collectionDisplay(collectionMenuPath, text, 74, true);
+    pixelText(text, 24, 262, 1, palette[1]);
+    if (collectionMenuValid) {
+        wsprintfA(text, "%u PUZZLES LOADED", collectionTotal);
+        pixelText(text, 24, 282, 1, palette[3]);
+    } else {
+        collectionDisplay(collectionError, text, 74);
+        pixelText(text, 24, 282, 1, palette[2]);
+        pixelText("CHOOSE ANOTHER CSV OR FIX THIS FILE AND RETRY.", 24, 294, 1, palette[2]);
+    }
+    pixelText(collectionMenuValid ? "F1 - KEEP THIS FILE" : "F1 - RETRY THIS FILE", 24, 316, 2,
+              palette[3]);
+    pixelText("F2 - CHANGE PUZZLE FILE", 24, 346, 2, palette[3]);
+    pixelText("ESC - EXIT", 24, 382, 1, palette[2]);
+}
+static bool showCollectionMenu() {
+    prepareCollectionMenu();
+    collectionMenuActive = true;
+    keyHead = keyTail;
+    extendedKey = -1;
+    if (forceCollectionMenu && testMode) {
+        convertPixels();
+        artifact("collection-menu.bin", pixels, sizeof(pixels));
+    }
+    writeLog("Puzzle collection menu ready");
+    bool ok = false;
+    while (!stopped) {
+        MSG message;
+        while (PeekMessageA(&message, 0, 0, 0, PM_REMOVE)) {
+            if (message.message == WM_QUIT)
+                stopped = true;
+            TranslateMessage(&message);
+            DispatchMessageA(&message);
+        }
+        if (stopped)
+            break;
+        int action = collectionMenuInput(nextKey(true));
+        if (action == 1) {
+            ok = true;
+            break;
+        }
+        if (action == -1)
+            break;
+        if (action == 2) {
+            if (showCollectionDialog())
+                wideCopy(collectionMenuPath, selectedCsvPath);
+            // Restore the current file's status after cancelling an invalid trial.
+            collectionMenuValid = chooseCollection(collectionMenuPath);
+            keyHead = keyTail;
+            extendedKey = -1;
+        }
+        if (window) {
+            InvalidateRect(window, 0, FALSE);
+            UpdateWindow(window);
+        }
+        Sleep(10);
+    }
+    collectionMenuActive = false;
+    if (window)
+        InvalidateRect(window, 0, FALSE);
+    return ok;
+}
 static bool beginGameCollection() {
     U32 before = timeGetTime();
     bool ok;
-    if (forcePicker || !testMode && !argumentCsvPath[0])
-        ok = showCollectionDialog();
+    if (forceCollectionMenu || !testMode && !argumentCsvPath[0])
+        ok = showCollectionMenu();
     else {
         WCHAR path[MAX_PATH];
         if (argumentCsvPath[0])

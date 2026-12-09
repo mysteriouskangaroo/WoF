@@ -1383,6 +1383,7 @@ static void convertPixels() {
         renderPuzzleDecade(palette);
     } else
         zero(pixels, sizeof(pixels));
+    renderCollectionMenu(palette);
 }
 static void releaseFrame() {
     if (frameDC) {
@@ -1468,7 +1469,7 @@ static LRESULT CALLBACK windowProc(HWND w, UINT message, WPARAM wp, LPARAM lp) {
         SetStretchBltMode(dc, COLORONCOLOR);
         StretchDIBits(dc, left, top, width, height, 0, 0, 640, 400, pixels, &info, DIB_RGB_COLORS,
                       SRCCOPY);
-        if (mem[0x449] == 3) {
+        if (mem[0x449] == 3 && !collectionMenuActive) {
             HFONT font = CreateFontA(-height / 25, width / 80, 0, 0, FW_NORMAL, 0, 0, 0,
                                      OEM_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                                      NONANTIALIASED_QUALITY, FIXED_PITCH, "Terminal");
@@ -2140,9 +2141,15 @@ extern "C" void WINAPI WinMainCRTStartup() {
             headless = true;
         } else if (lstrcmpA(arg, "--claim-collection") == 0)
             collectionClaimProbe = true;
-        else if (lstrcmpA(arg, "--test-picker") == 0)
-            forcePicker = true;
-        else if (lstrcmpA(arg, "--no-history") == 0)
+        else if (lstrcmpA(arg, "--test-collection-menu") == 0)
+            forceCollectionMenu = true;
+        else if (lstrcmpA(arg, "--collection-menu-probe") == 0) {
+            collectionMenuProbe = true;
+            headless = true;
+        } else if (lstrcmpA(arg, "--menu-key") == 0) {
+            p = argument(p, value);
+            collectionMenuProbeKey = (U16)decimal(value);
+        } else if (lstrcmpA(arg, "--no-history") == 0)
             noHistory = true;
         else if (lstrcmpA(arg, "--new-cycle") == 0)
             allowNewCycle = true;
@@ -2224,6 +2231,20 @@ extern "C" void WINAPI WinMainCRTStartup() {
         ExitProcess(1);
     }
     lstrcpyA(baseHistoryPath, historyPath);
+    if (collectionMenuProbe) {
+        prepareCollectionMenu();
+        int action = collectionMenuInput(collectionMenuProbeKey);
+        collectionMenuActive = true;
+        mem[0x449] = 4;
+        cgaColorSelect = 0x10;
+        convertPixels();
+        saveFile(capturePath, pixels, sizeof(pixels));
+        char report[256];
+        wsprintfA(report, "action=%d\nvalid=%u\ncount=%u\n", action, collectionMenuValid ? 1 : 0,
+                  collectionTotal);
+        saveFile(statePath, report, length(report));
+        ExitProcess(0);
+    }
     if (collectionProbeMode) {
         WCHAR path[MAX_PATH];
         if (argumentCsvPath[0])

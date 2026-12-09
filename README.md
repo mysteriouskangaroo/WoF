@@ -4,13 +4,13 @@ A standalone Windows engine for the 1987 ShareData Wheel of Fortune game, preser
 
 ## Download and play
 
-[**Download the complete Windows game (ZIP)**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.1.0-Windows.zip)
+[**Download the complete Windows game (ZIP)**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.1.1-Windows.zip)
 
 Extract the ZIP into a writable folder and run `WheelOfFortune/wof.exe`. Everything needed to play is bundled; no DOSBox or developer tools are required. See [release downloads and upgrade instructions](releases/README.md).
 
 This repository contains the development source. Loose original game files, private imports and build outputs stay private. The default `PUZZLES.CSV` and optional `puzzles-gamers.csv` collections are tracked in this repository; the player ZIP under `releases/` bundles the runtime assets and both collections, with a fresh champion list and no shared puzzle history.
 
-- Choose a puzzle CSV with a Windows file browser at the start of each new game; default to `PUZZLES.CSV`. Validate before playing and share separate seen history for each file.
+- Show the loaded CSV in the game's bitmap font before each new game: F1 keeps it, F2 opens the CSV browser. Start at `PUZZLES.CSV` and share separate seen history for each file.
 - Read up to 100,000 playable puzzles directly from an editable CSV.
 - Accept custom categories, with display limits that protect the original screen layout.
 - Show the puzzle's decade in the top-right corner when its optional DATE field can be parsed; leave it blank otherwise.
@@ -25,7 +25,9 @@ This repository contains the development source. Loose original game files, priv
 
 ## Play and edit puzzles
 
-`PUZZLES.CSV` is the original default collection restored from the 1.0.2 release. At the start of each new game, including returning champions, the collection dialog starts with this file. Click **Browse...** to navigate folders and select another CSV, **Validate** to check it, then **Start game**. The dialog shows playable regular and bonus counts and keeps invalid files from starting a game. **Use default** restores the default path. Browsing, validating and cancelling do not mark puzzles seen.
+`PUZZLES.CSV` is the original default collection restored from the 1.0.2 release. At the start of each new game, including returning champions, an in-game prompt shows this filename and the playable puzzle count in the DOS-style bitmap font. Press **F1** (or Enter) to keep it and continue, **F2** to change the puzzle file, or Escape to exit. No Windows dialog opens unless you choose F2.
+
+After F2, use **Browse...** to navigate folders and select another CSV, **Validate** to check it, then **Use this file** to return to the game prompt with the new filename and count. Press F1 to continue. **Cancel** returns to the prompt with the current file. **Use default** restores the default path in the picker. Invalid files cannot start a game; they can be replaced through F2 or repaired and retried with F1. Browsing, validating and cancelling do not mark puzzles seen.
 
 The bundled `puzzles-gamers.csv` is an optional arcade collection. Select it with Browse; there is no need to overwrite or rename your default CSV. Bonus labels are optional: a CSV containing only PUZZLE and CATEGORY works for all rounds. At least one playable regular puzzle is required.
 
@@ -35,7 +37,7 @@ Keep `wof.exe`, `PUZZLES.CSV`, `girl.dat`, `wheels.dat`, `values.dat`, `champs.d
 .\wof.exe
 # Alternatively, use assets and puzzles from another directory:
 .\wof.exe --game 'C:\games\Wheel_Of_Fortune'
-# Optionally select a collection directly and skip the dialog:
+# Optionally select a collection directly and skip the prompt:
 .\wof.exe --puzzles 'D:\My Puzzles\custom.csv'
 ```
 

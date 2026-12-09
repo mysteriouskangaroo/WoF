@@ -87,7 +87,82 @@ def run(exe, game, out):
     assert live['fault']=='0' and ' '.join(live['board'].split())=='ALTERNATE COLLECTION' and live['decade']=="80's",live
     assert len(entries(Path(live['history'])))==1
     print('PASS: actual gameplay loads the alternate CSV, date and separate history from another working directory.',flush=True)
+    menu_checks(exe, assets, root)
     (out/'COLLECTION_REPORT.json').write_text(json.dumps({'passed':True,'evidence':str(root),'file_dialogs_opened':False},indent=2)+'\n')
+
+
+def menu_checks(exe, assets, root):
+    # Exercise real keyboard routing and rendering in an invisible game window.
+    # F2 is checked via the production decision path only: no file picker opens.
+    import ctypes as C
+    from ctypes import wintypes as W
+    import time
+    from run_smoke import write_rgb_png
+    folder=root/'menu';folder.mkdir()
+    namespace=folder/'history';namespace.mkdir()
+    def decision(key, action, valid=True):
+        state=folder/f'decision-{key}.txt';rgb=folder/f'decision-{key}.bin'
+        subprocess.run([str(exe),'--collection-menu-probe','--game',str(assets),'--history-dir',str(namespace),
+                        '--menu-key',str(key),'--state',str(state),'--capture',str(rgb)],check=True,timeout=15)
+        data=dict(line.split('=',1) for line in state.read_text().splitlines())
+        assert int(data['action'])==action and int(data['valid'])==valid,data
+        assert not list(namespace.iterdir()),'Menu decision marked puzzles seen'
+        return rgb.read_bytes()
+    for key,action in [(0,0),(0x3b00,1),(13,1),(0x3c00,2),(ord('C'),2),(27,-1),(ord('X'),0)]:
+        pixels=decision(key,action)
+        assert len(pixels)==640*400*4
+    # Missing/invalid defaults stay in the DOS menu rather than auto-opening a dialog.
+    original=(assets/'PUZZLES.CSV').read_bytes()
+    try:
+        (assets/'PUZZLES.CSV').write_bytes(b'WRONG,HEADER\n')
+        decision(0x3b00,0,False);decision(0x3c00,2,False)
+    finally:(assets/'PUZZLES.CSV').write_bytes(original)
+    user=C.WinDLL('user32',use_last_error=True)
+    callback=C.WINFUNCTYPE(W.BOOL,W.HWND,W.LPARAM)
+    user.EnumWindows.argtypes=[callback,W.LPARAM]
+    user.GetWindowThreadProcessId.argtypes=[W.HWND,C.POINTER(W.DWORD)]
+    user.PostMessageW.argtypes=[W.HWND,W.UINT,W.WPARAM,W.LPARAM]
+    user.GetClassNameW.argtypes=[W.HWND,W.LPWSTR,C.c_int]
+    script=folder/'input.txt';script.write_text(''.join(f'{500+n*500} {key}\n' for n,key in enumerate(SETUP+[0x3920])))
+    for exit_menu in [True,False]:
+        state=folder/('exit.txt' if exit_menu else 'keep.txt')
+        log=assets/'wof-native.log'
+        if log.exists():log.unlink()
+        cmd=[str(exe),'--hidden-window','--test-collection-menu','--game',str(assets),'--history-dir',str(namespace),
+             '--scenario','starter','--timeout','90000','--script',str(script),'--state',str(state)]
+        proc=subprocess.Popen(cmd,cwd=root)
+        try:
+            end=time.monotonic()+15
+            while time.monotonic()<end:
+                if log.exists() and 'Puzzle collection menu ready' in log.read_text():break
+                assert proc.poll() is None,'Exited before DOS menu'
+                time.sleep(.05)
+            else:raise AssertionError('DOS menu did not become ready')
+            windows=[]
+            @callback
+            def visit(hwnd,_):
+                pid=W.DWORD();user.GetWindowThreadProcessId(hwnd,C.byref(pid))
+                if pid.value==proc.pid:
+                    kind=C.create_unicode_buffer(64);user.GetClassNameW(hwnd,kind,len(kind))
+                    if kind.value in ("WoFNativeWindow","#32770"):windows.append(hwnd)
+                return True
+            user.EnumWindows(visit,0)
+            assert len(windows)==1,('Unexpected popup',windows)
+            assert not list(namespace.iterdir()),'Opening DOS menu claimed a puzzle'
+            pixels=Path(str(state)+'.collection-menu.bin').read_bytes()
+            write_rgb_png(folder/'COLLECTION-MENU.png',pixels,640,400)
+            assert any(pixels[:198*640*4]),'Original title board disappeared'
+            user.PostMessageW(windows[0],0x102 if exit_menu else 0x100,27 if exit_menu else 0x70,0)
+            assert proc.wait(timeout=100)==0
+            data=dict(line.split('=',1) for line in state.read_text(encoding='utf-8').splitlines())
+            assert data['fault']=='0',data
+            if exit_menu:assert not list(namespace.iterdir()),'Exiting marked puzzles seen'
+            else:
+                assert data['round']=='0' and len(entries(namespace/'PUZZLES.HST'))==1
+                assert Path(data['csv'])==assets/'PUZZLES.CSV'
+        finally:
+            if proc.poll() is None:proc.terminate();proc.wait()
+    print('PASS: DOS-font menu keep/change/exit gating, invalid defaults, original title rendering, actual hidden-window F1/Escape input and gameplay; no picker popups.',flush=True)
 
 
 if __name__=='__main__':
