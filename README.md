@@ -4,7 +4,7 @@ A standalone Windows engine for the 1987 ShareData Wheel of Fortune game, preser
 
 ## Download and play
 
-[**Download the complete Windows game (ZIP)**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.2.3-Windows.zip)
+[**Download the complete Windows game (ZIP)**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.2.4-Windows.zip)
 
 Extract the ZIP into a writable folder and run `WheelOfFortune/wof.exe`. Everything needed to play is bundled; no DOSBox or developer tools are required. See [release downloads and upgrade instructions](releases/README.md).
 
@@ -12,7 +12,7 @@ This repository contains the development source. Loose original game files, priv
 
 - Show the loaded CSV in the game's bitmap font before each new game: F1 keeps it, F2 opens the CSV browser. Start at `PUZZLES.CSV` on first use, remember the last selection across restarts, and share separate seen history for each file.
 - Read up to 100,000 playable puzzles directly from an editable CSV.
-- Accept custom categories, with display limits that protect the original screen layout.
+- Wrap long puzzle categories across two right-aligned lines, keeping an ellipsis when the name still does not fit.
 - Show the puzzle's decade in the top-right corner when its optional DATE field can be parsed; leave it blank otherwise.
 - Share seen-answer history across players and Windows accounts on the same computer.
 - Reserve BR puzzles for bonus rounds, fall back to regular puzzles when needed, and automatically start another history cycle after all answers have been used.
@@ -53,7 +53,7 @@ HELLO WORLD,PHRASE
 "READY, SET, GO!",MY OWN CATEGORY
 ```
 
-Puzzles must fit four rows of 13 tiles without splitting words. Categories permit up to 64 normalized printable ASCII characters; screen labels use at most 12, with aliases or ellipses for longer names. CLUE and parenthesized supplemental rows are ignored. An optional DATE column supplies the top-right decade label, such as `80's`, `90's`, `2000's` or `2010's`. Blank or unparseable dates leave it blank and do not exclude the puzzle. An optional TYPE column (or ROUND, as used by the supplied collection) marks bonus puzzles with `BR`; other values and blank types mean regular puzzles. Other metadata columns are ignored. See [CSV Instructions.txt](CSV%20Instructions.txt) for the input rules.
+Puzzles must fit four rows of 13 tiles without splitting words. Categories permit up to 64 normalized printable ASCII characters; screen labels wrap onto two right-aligned rows of 12 characters, with an ellipsis on the second row if needed. CLUE and parenthesized supplemental rows are ignored. An optional DATE column supplies the top-right decade label, such as `80's`, `90's`, `2000's` or `2010's`. Blank or unparseable dates leave it blank and do not exclude the puzzle. An optional TYPE column (or ROUND, as used by the supplied collection) marks bonus puzzles with `BR`; other values and blank types mean regular puzzles. Other metadata columns are ignored. See [CSV Instructions.txt](CSV%20Instructions.txt) for the input rules.
 
 Optional validation lists rejected puzzles and category labels:
 

@@ -43,7 +43,8 @@ repeat. Once every playable answer has been seen, a new shared history cycle
 starts automatically. The CSV stays unchanged and old history records remain.
 
 Any category name is allowed, up to 64 printable ASCII characters. Long names
-show a shortened label of at most 12 characters so they stay inside the screen.
+wrap onto two right-aligned rows of 12 characters. Names that still do not fit
+end with ... on the second row.
 Text becomes uppercase. Save as UTF-8 or ASCII; use standard CSV quoting.
 
 Puzzles must fit four rows of 13 tiles, without cutting words apart. Words over

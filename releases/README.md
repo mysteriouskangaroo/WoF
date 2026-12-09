@@ -1,8 +1,8 @@
 # Player download
 
-[**Download WoF 1.2.3 for Windows**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.2.3-Windows.zip)
+[**Download WoF 1.2.4 for Windows**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.2.4-Windows.zip)
 
-Version 1.2.3 cleans the default puzzle collection of 894 puzzles from categories that require an additional answer: Clue, Who Is It?, Who Are They?, Who Said It?, Where Are We?, Next Line Please, Blank, and Fill In the Blank/Number/Numbers. Their 894 associated answer rows are also removed. The collection now contains 19,916 playable puzzles. Ordinary slogans and quotations remain. All Windows 1.2.2 gameplay and audio fixes are included.
+Version 1.2.4 wraps longer puzzle categories across two right-aligned lines in the original font. Names that still do not fit end with ... on the second line. The time-remaining display may cover that line temporarily; the normal category redraw restores it afterward. Includes all 1.2.3 features, fixes and the cleaned default puzzle collection.
 
 Extract the entire ZIP into a writable folder and run `WheelOfFortune/wof.exe` or `Play.bat`. The ZIP includes the Windows game, artwork, default and arcade CSV collections, and player instructions. No developer tools or DOSBox are needed. Do not use GitHub's source-code ZIP as the player download.
 

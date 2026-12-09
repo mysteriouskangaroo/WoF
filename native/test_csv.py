@@ -53,7 +53,7 @@ def round_kinds(data):
 def expected_records(rows,years,kinds):
     samples=[];random=1987^0x43535631
     for n,row in enumerate(rows,1):
-        record=row['board'].encode()+row['display_category'].ljust(12).encode()+b'\0'*16+struct.pack('<H',years.get(row['record'],0))+bytes([kinds.get(row['record'],0),0])
+        record=row['board'].encode()+b'\0'.join(line.encode() for line in check_puzzles.display_category_lines(row['category']))+b'\0'*3+struct.pack('<H',years.get(row['record'],0))+bytes([kinds.get(row['record'],0),0])
         if n<=4:samples.append(record)
         else:
             random=(random*1664525+1013904223)&0xffffffff;slot=random%n
@@ -81,6 +81,11 @@ def run(executable,folder,real_csv=None):
         'over-capacity':text([(f'TEST PUZZLE {n}','THING') for n in range(100001)]),
         'buffer-crossing':text([('HELLO WORLD','PHRASE','X'*8200),('A SECOND PUZZLE','THING','Y'*10000)],('PUZZLE','CATEGORY','METADATA')),
     }
+    for index,category in enumerate(['THING', 'TWELVE CHARS', 'THIRTEENCHARS',
+            'FICTIONAL CHARACTER', 'BEFORE & AFTER', 'AN ENTIRELY NEW CATEGORY',
+            'TWELVE CHARS SECOND LINES', 'X'*24, 'X'*25, 'X'*64]):
+        fixtures[f'category-{index:02}']=text([('LABEL TEST',category,'2005','BR')],
+                                               ('PUZZLE','CATEGORY','DATE','TYPE'))
     dates=['9/26/1984','10/1/84*','12/31/99','1/1/00','6/15/2019','2020-01-02',
            '2024/2/29','1989','1-2-1995',' 9 / 26 / 1984 * ', '2/29/2000',
            '1/1/69','1/1/70','1/1/2099','9999-12-31','', 'unknown','13/1/1984',

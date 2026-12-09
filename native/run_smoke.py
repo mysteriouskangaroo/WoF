@@ -52,6 +52,35 @@ def verify_video(folder,state,memory,window):
         colors=write_rgb_png(folder/'WINDOWS-SURFACE.png',image[8:],width,height)
         assert colors==set(palette),'Actual GDI output has missing or incorrect colors'
 
+def verify_category(state,memory):
+    def color(x,y):
+        value=memory[0xb8000+(y&1)*8192+(y//2)*80+x//4]
+        return (value>>(6-(x&3)*2))&3
+    # Compare A-Z glyphs against the game's own alphabet on this initial screen.
+    # This checks actual original-font rendering, both baselines, spaces and
+    # right alignment, independently of the parser's strings.
+    for line,key in enumerate(('category','category2')):
+        label=state[key]
+        assert len(label)==12
+        # The original font advances spaces by six pixels and other glyphs
+        # by eight. Its pixel plotter uses x-1; the common right edge is 315.
+        left=315-sum(6 if ch==' ' else 8 for ch in label)
+        for ch in label:
+            advance=6 if ch==' ' else 8
+            for y in range(7):
+                for x in range(advance):
+                    actual=color(left+x,104+line*10+y)
+                    if ch==' ':expected=0
+                    elif 'A'<=ch<='Z':
+                        expected=2 if color((ord(ch)-65)*8+x,104+y) else 0
+                    else:continue
+                    assert actual==expected,('category glyph',key,label,ch,x,y,actual,expected)
+            if ch=='.':
+                assert any(color(left+x,104+line*10+y)==2 for y in range(7) for x in range(8))
+            left+=advance
+        assert left==315
+
+
 def verify_decade(folder,state,memory):
     year=struct.unpack_from('<H',memory,DS+0x7cb4)[0]
     expected=(f"{year//10*10%100:02}'s" if 1900<=year<2000 else f"{year//10*10}'s") if year else ''
@@ -159,18 +188,29 @@ def run(exe,game,folder):
       'strength':('strength',b'PUZZLE,CATEGORY,DATE,ROUND\nSTRENGTH METER TEST,PHRASE,9/26/1995,R1\nBONUS ONLY PUZZLE,THING,2005,BR\n',[0x3920,0x3b00,0x3b00],True),
       'bonus':('bonus',b'PUZZLE,CATEGORY,DATE,TYPE\nREGULAR ONLY PUZZLE,THING,1995,R1\nRSTLNE CDM A B,BONUS TEST,2005-01-01,BR\n',[0x3920,0x1c0d,0x1352,0x1f53,0x1245,0x2e43,0x2e43,0x2044,0x0e08,0x2044,0x324d,0x1c0d,0x1245,0x1e41,0x0e08,0x1245,0x1e41,0x1c0d],True),
     }
+    category_cases={
+        'category-short':('THING',('       THING','            ')),
+        'category-words':('FICTIONAL CHARACTER',('   FICTIONAL','   CHARACTER')),
+        'category-overflow':('X'*25,('XXXXXXXXXXXX','XXXXXXXXX...')),
+    }
+    for name,(category,_) in category_cases.items():
+        jobs[name]=('round',f'PUZZLE,CATEGORY\nLABEL TEST,{category}\n'.encode(),[],False)
     jobs['strength-original']=jobs['strength'][:3]+(False,)
     strength_cycles={}
     for label,date in [('eighties','10/1/84*'),('tens','6/15/2019'),('invalid-date','not a date')]:
         jobs[label]=('round',f'PUZZLE,CATEGORY,DATE\nDATE LABEL TEST,PHRASE,{date}\n'.encode(),[],False)
     def job(name):
         scenario,data,keys,window=jobs[name];out=folder/name;state,memory=execute(exe,game,out,scenario,data,keys,window,original_meter=name=='strength-original')
-        if name in ['installed','capacity','eighties','tens','invalid-date']:
+        if scenario=='round':
             report,rows,_=check_puzzles.analyze(out/'PUZZLES.CSV')
             assert state['board'] in {r['board'] for r in rows},'Loaded board is not from the CSV'
-            assert len(state['category'])<=12
+            expected={check_puzzles.display_category_lines(r['category']) for r in rows if r['board']==state['board']}
+            assert (state['category'],state['category2']) in expected
+            verify_category(state,memory)
+            if name in category_cases:
+                assert (state['category'],state['category2'])==category_cases[name][1]
             if name in ['eighties','tens','invalid-date']:assert state['decade']=={'eighties':"80's",'tens':"2010's",'invalid-date':''}[name]
-            if name=='capacity':assert state['category']=='AN ENTIRE...'
+            if name=='capacity':assert (state['category'],state['category2'])==(' AN ENTIRELY','NEW CATEGORY')
         elif name=='bonus':
             board=check_puzzles.board_for('RSTLNE CDM A B').encode();assert memory[DS+0x7b7a:DS+0x7b7a+52]==board
             free=(out/'state.txt.bonus-free.bin').read_bytes();assert len(free)==80

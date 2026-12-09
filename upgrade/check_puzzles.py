@@ -50,6 +50,16 @@ def display_category(category):
     return label if len(label) <= 12 else label[:9] + '...'
 
 
+def display_category_lines(category):
+    """Windows labels: two right-aligned rows, with ellipsis on overflow."""
+    first = category[:12]
+    if len(category) > 12 and category[12] != ' ' and ' ' in first:
+        first = first.rsplit(' ', 1)[0]
+    rest = category[len(first):].lstrip()
+    second = rest if len(rest) <= 12 else rest[:9] + '...'
+    return first.rjust(12), second.rjust(12)
+
+
 def validate_syntax(text):
     # csv.reader accepts a quote inside an unquoted field. The DOS parser
     # deliberately rejects it, so check that case and line endings explicitly.
@@ -146,9 +156,9 @@ def check(path, output):
         writer.writerows(excluded)
     with (output/'CATEGORIES.csv').open('w', encoding='utf-8-sig', newline='') as f:
         writer = csv.writer(f)
-        writer.writerow(['category','display_category','puzzles'])
+        writer.writerow(['category','display_category','display_category_line_2','puzzles'])
         for category, count in report['category_counts'].items():
-            writer.writerow([category, display_category(category), count])
+            writer.writerow([category, *display_category_lines(category), count])
     count = report['playable_puzzles']
     print(f'{count:,} playable puzzles; {report["categories"]} categories; '
           f'{len(excluded)} excluded; {report["ignored_rows"]} ignored.')

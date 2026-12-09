@@ -191,27 +191,33 @@ static bool csvRecord(const char *puzzle, const char *category, U8 *record) {
         int target = ((4 - rows) / 2 + row) * 13 + (13 - lengths[row]) / 2;
         copy(record + target, lines[row], lengths[row]);
     }
-    const char *label = category;
-    static const char *aliases[][2] = {{"BEFORE & AFTER", "BEFORE/AFTER"},
-                                       {"FILL IN THE BLANK", "FILL BLANK"},
-                                       {"FICTIONAL CHARACTER", "FICT. CHAR."},
-                                       {"FICTIONAL CHARACTERS", "FICT. PEOPLE"},
-                                       {"FICTIONAL PLACE", "FICT. PLACE"},
-                                       {"HUSBAND & WIFE", "HUSBAND/WIFE"},
-                                       {"PERSON/FICTIONAL CHARACTER", "PERSON/FICT."},
-                                       {"FOREIGN PHRASE", "FOREIGN PHR."},
-                                       {"NEXT LINE PLEASE", "NEXT LINE"}};
-    for (int i = 0; i < 9; i++)
-        if (lstrcmpA(category, aliases[i][0]) == 0) {
-            label = aliases[i][1];
-            break;
-        }
-    int size = length(label);
-    for (int i = 0; i < 12; i++)
-        record[52 + i] = ' ';
-    copy(record + 52, label, size > 12 ? 9 : size);
-    if (size > 12)
-        copy(record + 61, "...", 3);
+    // Two independent 12-character strings fit before native metadata at 80.
+    // Prefer word boundaries; split an oversized word only when necessary.
+    int size = length(category), first = size;
+    if (first > 12) {
+        first = 12;
+        if (category[12] != ' ')
+            while (first && category[first] != ' ')
+                first--;
+        if (!first)
+            first = 12;
+    }
+    int next = first;
+    while (category[next] == ' ')
+        next++;
+    int second = size - next;
+    for (int row = 0; row < 2; row++) {
+        U8 *line = record + 52 + row * 13;
+        for (int i = 0; i < 12; i++)
+            line[i] = ' ';
+        int count = row ? second : first;
+        const char *text = category + (row ? next : 0);
+        if (count > 12) {
+            copy(line, text, 9);
+            copy(line + 9, "...", 3);
+        } else
+            copy(line + 12 - count, text, count);
+    }
     return true;
 }
 // Filtering happens after full input validation and capacity accounting. Pure

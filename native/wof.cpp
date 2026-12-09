@@ -107,6 +107,28 @@ static void applyNameRow() {
     }
 }
 
+// Repeat the original category draw before argument cleanup. Keep its font,
+// color and CGA redraw behavior, so TIME REMAINING can cover row two.
+static void drawCategoryLine() {
+    U32 stack = linear(c.s[SS], (U16)reg(SP, 2));
+    if (c.ip == 0x137f) {
+        if (readm(stack + 2, 2) != 0x7c98 || !mem[linear(c.s[DS], 0x7ca5)])
+            return;
+        writem(stack + 2, 0x7ca5, 2);
+        writem(stack + 8, 120, 2);
+        c.ip = 0x137c;
+    }
+    // Original 865Eh advances spaces by font+0Ch, other characters by
+    // font+06h + font+0Dh. In this font those are 6 and 8 pixels. Measure
+    // the real advances rather than treating the padding as fixed-width.
+    U32 font = linear(c.s[DS], 0x77f0 + readm(stack, 2) * 0x70);
+    U32 text = linear(c.s[DS], readm(stack + 2, 2));
+    int width = 0;
+    for (int i = 0; i < 12 && mem[text + i]; i++)
+        width += mem[text + i] == ' ' ? mem[font + 12] : mem[font + 6] + mem[font + 13];
+    writem(stack + 6, 316 - width, 2);
+}
+
 static U8 meterTrace[256];
 static U32 meterCount;
 static U32 meterTraceTimes[256];
@@ -1334,7 +1356,7 @@ static bool bonusLetterUsed(U8 letter) {
     return bonusVowelValid && letter == mem[0x2ef30 + 0x9c42];
 }
 // The assembled board copy also copies the 32-byte category area. Its final
-// four reserved bytes carry native metadata; text still terminates at byte 12.
+// four reserved bytes carry native metadata; each text row has its own NUL terminator.
 static const U32 GAME_PUZZLE_YEAR = 0x2ef30 + 0x7c98 + CSV_YEAR_OFFSET - 52;
 static void puzzleDecade(char text[8]) {
     text[0] = 0;
@@ -1923,20 +1945,21 @@ static void captureWindowFrame() {
 static void saveState() {
     static char text[4096];
     U32 ds = 0x2ef30;
-    char board[53], category[13], decade[8];
+    char board[53], category[13], category2[13], decade[8];
     puzzleDecade(decade);
     memString(ds + 0x7b7a, board, 53, 0);
     memString(ds + 0x7c98, category, 13, 0);
+    memString(ds + 0x7ca5, category2, 13, 0);
     wsprintfA(
         text,
         "exit=%u\r\nfault=%u\r\nmode=%u\r\nround=%u\r\nplayer=%u\r\nkeys=%u\r\nsteps=%u\r\npaint_"
         "frames=%u\r\npresent_frames=%u\r\naudio=%u\r\npalette=%u\r\ncs=%04X\r\nip=%04X\r\nboard=%"
-        "s\r\ncategory=%s\r\nbonus_phase=%u\r\nchoice_timeouts=%u\r\n"
+        "s\r\ncategory=%s\r\ncategory2=%s\r\nbonus_phase=%u\r\nchoice_timeouts=%u\r\n"
         "auto_consonants=%u\r\nauto_vowels=%u\r\nconsonant_ms=%u\r\nvowel_ms=%u\r\ndecade=%s\r\n"
         "name_rows=%u,%u,%u\r\n",
         exitCode, faulted ? 1 : 0, readm(0x449, 1), readm(ds + 0x4808, 2), readm(ds + 0x7ce6, 2),
         keyHead, steps, paintCount, presentCount, audio ? 1 : 0, cgaColorSelect, c.s[CS], c.ip,
-        board, category, bonusUiPhase, bonusChoiceTimeouts, bonusAutoConsonants, bonusAutoVowels,
+        board, category, category2, bonusUiPhase, bonusChoiceTimeouts, bonusAutoConsonants, bonusAutoVowels,
         bonusConsonantMs, bonusVowelMs, decade, nameRows[0], nameRows[1], nameRows[2]);
     char collection[MAX_PATH * 3];
     collectionUtf8(collection);
@@ -2482,6 +2505,8 @@ extern "C" void WINAPI WinMainCRTStartup() {
                     applyRoundSeat(); // Top starts round 1, middle round 2, bottom round 3.
                 else if (c.ip == 0x013b)
                     applyNextSeat(); // Keep the original displayed seat order.
+                else if (c.ip == 0x137c || c.ip == 0x137f)
+                    drawCategoryLine();
                 else if (c.ip >= 0x0a84 && c.ip <= 0x34c1)
                     applyNameRow();
             }

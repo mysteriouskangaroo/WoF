@@ -30,6 +30,11 @@ for site,base in row_sites.items():
 if data[header+0x137:header+0x142] != bytes.fromhex('ff06e67c833ee67c027e06'):
     p.error('unsupported next-player instruction site at 0137h')
 
+# The native category hook repeats this exact near call before ADD SP,10.
+if data[header+0x1368:header+0x1382] != bytes.fromhex(
+        'b86e0050b8dc0050b8020050b8987c50b8010050e8433b83c40a'):
+    p.error('unsupported category drawing call at 137Ch')
+
 a.output.parent.mkdir(parents=True,exist_ok=True)
 listing=a.executable.with_suffix('.extension.lst').read_text()
 symbols={}
