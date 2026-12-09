@@ -1,8 +1,8 @@
 # Player download
 
-[**Download WoF 1.2.2 for Windows**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.2.2-Windows.zip)
+[**Download WoF 1.2.3 for Windows**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.2.3-Windows.zip)
 
-Version 1.2.2 restores the original letter-turn effect for every free RSTLNE tile, synchronized with the flip. It also makes the bonus-result key prompt functional and clears it before the champions menus. Player-position shuffles now use Windows randomness on every new game, including fresh launches. It also remembers the accepted puzzle CSV across restarts and adds an editable bonus-prize catalog with 1,000 fictional 1980s-style prizes. Four distinct prizes are offered, and winning awards the selected value. The catalog streams without an imposed row or file-size cap; the revised seed includes individually written absurd prizes and no classrooms. The DOS-style keep/change prompt and optional BR labels remain supported.
+Version 1.2.3 cleans the default puzzle collection of 894 puzzles from categories that require an additional answer: Clue, Who Is It?, Who Are They?, Who Said It?, Where Are We?, Next Line Please, Blank, and Fill In the Blank/Number/Numbers. Their 894 associated answer rows are also removed. The collection now contains 19,916 playable puzzles. Ordinary slogans and quotations remain. All Windows 1.2.2 gameplay and audio fixes are included.
 
 Extract the entire ZIP into a writable folder and run `WheelOfFortune/wof.exe` or `Play.bat`. The ZIP includes the Windows game, artwork, default and arcade CSV collections, and player instructions. No developer tools or DOSBox are needed. Do not use GitHub's source-code ZIP as the player download.
 
