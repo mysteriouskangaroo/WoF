@@ -151,7 +151,7 @@ static bool historyAppend(HANDLE file, const U8 record[64]) {
 // 0 = claimed, 2 = diagnostic stop on exhaustion, 1 = I/O/invalid input. No future rounds
 // are reserved: another process sees a claim before this round is displayed.
 static int historySelect(const char *csvPath, U8 chosen[84], U32 *total,
-                         int roundKind = CSV_REGULAR) {
+                         int roundKind = CSV_REGULAR, const WCHAR *widePath = 0) {
     bool reset = allowNewCycle;
     for (;;) {
         HANDLE file = historyOpen();
@@ -167,7 +167,7 @@ static int historySelect(const char *csvPath, U8 chosen[84], U32 *total,
         else {
             ok = loadCsvNative(csvPath, timeGetTime() ^ GetCurrentProcessId() ^ readm(0x46c, 4),
                                total, records, historySeen, &eligible, answers, roundKind, &unseen,
-                               &regular);
+                               &regular, widePath);
             if (!ok)
                 historyError = "CSV must contain 1..100,000 valid playable rows.";
         }
@@ -179,7 +179,7 @@ static int historySelect(const char *csvPath, U8 chosen[84], U32 *total,
             // Only reserved BR answers remain unseen. Repeat within the regular
             // pool without clearing those reservations or starting a new cycle.
             ok = loadCsvNative(csvPath, timeGetTime() ^ GetCurrentProcessId(), total, records, 0,
-                               &eligible, answers, CSV_REGULAR);
+                               &eligible, answers, CSV_REGULAR, 0, 0, widePath);
             if (!ok)
                 historyError = "Could not select a repeat from the regular puzzle pool.";
             else
@@ -194,7 +194,7 @@ static int historySelect(const char *csvPath, U8 chosen[84], U32 *total,
                 writeLog(
                     "All playable answers have been seen; starting a new shared history cycle.");
                 ok = loadCsvNative(csvPath, timeGetTime() ^ GetCurrentProcessId(), total, records,
-                                   historySeen, &eligible, answers, roundKind);
+                                   historySeen, &eligible, answers, roundKind, 0, 0, widePath);
             }
             if (!ok)
                 historyError = "Could not start a new puzzle-history cycle.";

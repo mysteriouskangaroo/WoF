@@ -1,5 +1,7 @@
-The game reads PUZZLES.CSV directly. Edit this file, save it, and start a new
-game with wof.exe or Play.bat. No puzzle rebuild or conversion is required.
+The game reads CSV files directly. At each new game it starts with PUZZLES.CSV.
+Use Browse to choose another CSV from any folder, Validate to check it, then
+Start game. Use default restores PUZZLES.CSV. The included puzzles-gamers.csv
+is optional. No puzzle rebuild, conversion or default-file replacement is needed.
 
 Required columns: PUZZLE,CATEGORY. Optional columns: DATE and TYPE (or ROUND).
 Other metadata columns are ignored.
@@ -27,7 +29,8 @@ BONUS PUZZLES
 Use TYPE or ROUND to mark bonus puzzles with BR (case and surrounding spaces
 are ignored). If both columns exist, TYPE takes priority. Other values, blank
 types or a missing type column mean regular puzzles. Regular rounds require
-at least one playable regular puzzle.
+at least one playable regular puzzle. Bonus labels are optional; without BR,
+bonus rounds use regular puzzles.
 Bonus rounds prefer unseen BR puzzles, then use unseen regular puzzles when
 no unseen BR is available. Regular rounds never consume BR puzzles: if all
 regular answers have been seen while unseen BR remains, regular answers may
@@ -44,8 +47,11 @@ parenthesized supplemental rows are ignored. Maximum: 100,000 playable rows.
 
 Save changes before starting a new game. The Windows engine selects an unseen
 answer when each round starts. All players on this computer share a separate
-history file in Common AppData\WoF\PUZZLES.HST (normally
-C:\ProgramData\WoF\PUZZLES.HST). The CSV is never changed by the game.
+history file for each collection. The default uses Common AppData\WoF\PUZZLES.HST
+(normally C:\ProgramData\WoF\PUZZLES.HST). Other CSV paths use
+PUZZLES-<file-path-id>.HST in the same directory. The CSV is never changed.
+Editing at the same path keeps history. Moving/renaming uses separate history.
+Browsing, validating and cancelling do not mark answers seen.
 Duplicate normalized answers share history even when categories differ. When all
 playable answers have been seen, the game automatically starts a new cycle
 and keeps old records.
@@ -56,7 +62,7 @@ from the source repository. Playing does not require Python or any conversion.
 See https://github.com/mysteriouskangaroo/WoF for build instructions and tests.
 
 The bonus gives RSTLNE free, then asks for three other consonants and one other
-vowel. Future puzzle edits belong in PUZZLES.CSV.
+vowel. Edit whichever CSV collection you want to play.
 
 SPIN STRENGTH
 Press F1 to choose SPIN, then F1 again to stop the rising/falling strength bar.

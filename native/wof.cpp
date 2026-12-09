@@ -4,6 +4,8 @@
 #include <mmsystem.h>
 #include <shlobj.h>
 #include <sddl.h>
+#include <commdlg.h>
+#include <wincrypt.h>
 #include "cpu.h"
 #include "game_image.h"
 #include "font8x8_basic.h"
@@ -177,6 +179,7 @@ static void host_fault(const char *text) {
 }
 #include "csv.h"
 #include "history.h"
+#include "collections.h"
 static bool loadFile(const char *path, U8 *buffer, U32 capacity, U32 *size) {
     HANDLE f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING,
                            FILE_ATTRIBUTE_NORMAL, 0);
@@ -679,6 +682,16 @@ static void dosInterrupt() {
                                    : GENERIC_READ | GENERIC_WRITE,
                         FILE_SHARE_READ, 0, ah == 0x3c ? CREATE_ALWAYS : OPEN_EXISTING,
                         FILE_ATTRIBUTE_NORMAL, 0);
+        if (ah == 0x3d && al == 0 && selectedCsvPath[0]) {
+            char name[32];
+            memString(address, name, sizeof(name), 0);
+            if (!lstrcmpA(name, "PUZZLES.CSV")) {
+                if (f != INVALID_HANDLE_VALUE)
+                    CloseHandle(f);
+                f = CreateFileW(selectedCsvPath, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING,
+                                FILE_ATTRIBUTE_NORMAL, 0);
+            }
+        }
         if (f == INVALID_HANDLE_VALUE) {
             flag(CF, true);
             setreg(AX, GetLastError() == ERROR_FILE_NOT_FOUND ? 2 : 5, 2);
@@ -1552,12 +1565,11 @@ static void loadScript() {
 static void nativeInitializeCsv() {
     bonusUiPhase = bonusConsonantCount = bonusVowelValid = 0;
     resetBonusChoiceTiming();
-    char path[MAX_PATH];
     U32 count = 0;
     U8 records[336];
-    wsprintfA(path, "%s\\PUZZLES.CSV", gameRoot);
     U32 begun = timeGetTime();
-    if (!loadCsvNative(path, readm(0x46c, 4), &count, records)) {
+    if (!loadCsvNative(0, readm(0x46c, 4), &count, records, 0, 0, 0, CSV_ANY, 0, 0,
+                       selectedCsvPath)) {
         host_fault("CSV must be valid and contain 1..100,000 playable puzzles");
         return;
     }
@@ -1575,24 +1587,22 @@ static void nativeInitializeCsv() {
 // Entry 3 precedes the assembled board-copy routine. Choose and persist only
 // the round that is actually starting; unused initial reservoir rows stay unseen.
 static void nativeClaimRound() {
-    char path[MAX_PATH];
     U8 record[84];
     U32 total = 0;
-    wsprintfA(path, "%s\\PUZZLES.CSV", gameRoot);
     U32 round = readm(linear(c.s[DS], 0x4808), 2);
     int kind = round == 3 ? CSV_BONUS : CSV_REGULAR;
     int result;
     if (noHistory) {
         U8 choices[336];
         U32 eligible = 0;
-        bool ok = loadCsvNative(path, timeGetTime() ^ GetCurrentProcessId(), &total, choices, 0,
-                                &eligible, 0, kind);
+        bool ok = loadCsvNative(0, timeGetTime() ^ GetCurrentProcessId(), &total, choices, 0,
+                                &eligible, 0, kind, 0, 0, selectedCsvPath);
         result = ok && eligible ? 0 : 1;
         historyError = "CSV must contain playable regular puzzles; BR puzzles are bonus-only.";
         if (!result)
             copy(record, choices, 84);
     } else
-        result = historySelect(path, record, &total, kind);
+        result = historySelect(0, record, &total, kind, selectedCsvPath);
     if (result) {
         if (result == 1)
             host_fault(historyError);
@@ -1847,7 +1857,7 @@ static void captureWindowFrame() {
     HeapFree(GetProcessHeap(), 0, image);
 }
 static void saveState() {
-    char text[1024];
+    static char text[4096];
     U32 ds = 0x2ef30;
     char board[53], category[13], decade[8];
     puzzleDecade(decade);
@@ -1864,6 +1874,13 @@ static void saveState() {
         keyHead, steps, paintCount, presentCount, audio ? 1 : 0, cgaColorSelect, c.s[CS], c.ip,
         board, category, bonusUiPhase, bonusChoiceTimeouts, bonusAutoConsonants, bonusAutoVowels,
         bonusConsonantMs, bonusVowelMs, decade, nameRows[0], nameRows[1], nameRows[2]);
+    char collection[MAX_PATH * 3];
+    collectionUtf8(collection);
+    lstrcatA(text, "csv=");
+    lstrcatA(text, collection);
+    lstrcatA(text, "\r\nhistory=");
+    lstrcatA(text, historyPath);
+    lstrcatA(text, "\r\n");
     saveFile(statePath, text, length(text));
     saveFile(capturePath, mem + 0xb8000, 16384);
     saveFile(memoryPath, mem, sizeof(mem));
@@ -2086,6 +2103,7 @@ extern "C" void WINAPI WinMainCRTStartup() {
     int probeRoundKind = CSV_ANY;
     char *p = GetCommandLineA();
     p = argument(p, arg);
+    findWideCsvArgument();
     GetModuleFileNameA(0, gameRoot, MAX_PATH);
     for (int i = length(gameRoot) - 1; i >= 0; i--)
         if (gameRoot[i] == '\\') {
@@ -2110,8 +2128,20 @@ extern "C" void WINAPI WinMainCRTStartup() {
             testMode = true;
         } else if (lstrcmpA(arg, "--interpret-csv") == 0)
             interpretCsv = true;
-        else if (lstrcmpA(arg, "--history") == 0)
+        else if (lstrcmpA(arg, "--history") == 0) {
             p = argument(p, historyPath);
+            explicitHistoryPath = true;
+        } else if (lstrcmpA(arg, "--history-dir") == 0)
+            p = argument(p, historyDirectoryArgument);
+        else if (lstrcmpA(arg, "--puzzles") == 0)
+            p = argument(p, value); // Wide command-line scan retains Unicode in this argument.
+        else if (lstrcmpA(arg, "--collection-probe") == 0) {
+            collectionProbeMode = true;
+            headless = true;
+        } else if (lstrcmpA(arg, "--claim-collection") == 0)
+            collectionClaimProbe = true;
+        else if (lstrcmpA(arg, "--test-picker") == 0)
+            forcePicker = true;
         else if (lstrcmpA(arg, "--no-history") == 0)
             noHistory = true;
         else if (lstrcmpA(arg, "--new-cycle") == 0)
@@ -2180,11 +2210,54 @@ extern "C" void WINAPI WinMainCRTStartup() {
         cpuProbe(probePath, statePath);
         ExitProcess(0);
     }
+    if (!noHistory && !historyPath[0] && historyDirectoryArgument[0]) {
+        char folder[MAX_PATH];
+        DWORD size = GetFullPathNameA(historyDirectoryArgument, MAX_PATH, folder, 0);
+        if (!size || size >= MAX_PATH - 13)
+            ExitProcess(1);
+        wsprintfA(historyPath, "%s\\PUZZLES.HST", folder);
+    }
     if (!noHistory && !historyPath[0] && !historyDefaultPath()) {
         if (!headless)
             MessageBoxA(0, "Cannot create the shared WoF history directory in Common AppData.",
                         "Wheel of Fortune", MB_OK | MB_ICONERROR);
         ExitProcess(1);
+    }
+    lstrcpyA(baseHistoryPath, historyPath);
+    if (collectionProbeMode) {
+        WCHAR path[MAX_PATH];
+        if (argumentCsvPath[0])
+            wideCopy(path, argumentCsvPath);
+        else
+            defaultCsvPath(path);
+        bool ok = chooseCollection(path);
+        int status = ok ? 0 : 1;
+        U8 record[84] = {0};
+        if (ok && collectionClaimProbe) {
+            if (noHistory)
+                status = 1;
+            else
+                status = historySelect(0, record, &collectionTotal,
+                                       probeRoundKind == CSV_BONUS ? CSV_BONUS : CSV_REGULAR,
+                                       selectedCsvPath);
+        }
+        static char report[4096], csv[MAX_PATH * 3], error[1024];
+        collectionUtf8(csv);
+        WideCharToMultiByte(CP_UTF8, 0, collectionError, -1, error, sizeof(error), 0, 0);
+        char answer[53] = {0};
+        copy(answer, record, 52);
+        wsprintfA(report, "valid=%u\ncount=%u\nregular=%u\nbonus=%u\ncsv=", ok ? 1 : 0,
+                  collectionTotal, collectionRegular, collectionTotal - collectionRegular);
+        lstrcatA(report, csv);
+        lstrcatA(report, "\nhistory=");
+        lstrcatA(report, historyPath);
+        lstrcatA(report, "\nanswer=");
+        lstrcatA(report, answer);
+        lstrcatA(report, "\nerror=");
+        lstrcatA(report, error);
+        lstrcatA(report, "\n");
+        saveFile(statePath, report, length(report));
+        ExitProcess(status);
     }
     if (historyProbe[0]) {
         U8 result[88] = {0};
@@ -2207,6 +2280,10 @@ extern "C" void WINAPI WinMainCRTStartup() {
     while (!stopped) {
         for (int i = 0; i < 20000 && !stopped; i++) {
             if (c.s[CS] == 0x1000) {
+                if (c.ip == 0x0043 && !beginGameCollection()) {
+                    stopped = true;
+                    break;
+                }
                 if (c.ip == 0x00ab)
                     shuffleNameRows(); // Common new-game/champion entry, before drawing.
                 else if (c.ip == 0x00fa)

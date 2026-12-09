@@ -219,12 +219,14 @@ static bool csvRecord(const char *puzzle, const char *category, U8 *record) {
 static bool loadCsvNative(const char *path, U32 seed, U32 *count, U8 records[336],
                           bool (*seen)(const char *) = 0, U32 *eligibleOut = 0,
                           char selected[4][256] = 0, int roundKind = CSV_ANY, U32 *unseenOut = 0,
-                          U32 *regularOut = 0) {
+                          U32 *regularOut = 0, const WCHAR *widePath = 0) {
     static CsvReader reader;
     zero(&reader, sizeof(reader));
     reader.held = -2;
-    reader.file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING,
-                              FILE_ATTRIBUTE_NORMAL, 0);
+    reader.file = widePath ? CreateFileW(widePath, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING,
+                                         FILE_ATTRIBUTE_NORMAL, 0)
+                           : CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING,
+                                         FILE_ATTRIBUTE_NORMAL, 0);
     *count = 0;
     zero(records, 336);
     if (reader.file == INVALID_HANDLE_VALUE)

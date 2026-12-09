@@ -26,6 +26,7 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'native\build\wof.exe') -Destina
 foreach ($name in @('PUZZLES.CSV','girl.dat','wheels.dat','values.dat','champs.dat')) {
     Copy-Item -LiteralPath (Join-Path $GameRoot $name) -Destination (Join-Path $payload $name)
 }
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'puzzles-gamers.csv') -Destination $payload
 # CLIST: 16-bit record count followed by ten 16-byte records. Never ship personal champions.
 [IO.File]::WriteAllBytes((Join-Path $payload 'clist.dat'), (New-Object byte[] 162))
 foreach ($name in @('Play.bat','INSTALL.txt','CSV Instructions.txt','CREDITS.txt','VERSION')) {

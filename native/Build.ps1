@@ -23,7 +23,7 @@ $commands = @"
 @echo off
 call "%~1"
 if errorlevel 1 exit /b 1
-cl /nologo /O2 /GS- /GR- /EHs-c- /Zl /arch:IA32 /J /I"%~2" "%~3" /Fo"%~2\wof.obj" /Fe"%~2\wof.exe" /link /NODEFAULTLIB /ENTRY:WinMainCRTStartup /SUBSYSTEM:WINDOWS,5.01 kernel32.lib user32.lib gdi32.lib winmm.lib shell32.lib advapi32.lib
+cl /nologo /O2 /GS- /GR- /EHs-c- /Zl /arch:IA32 /J /I"%~2" "%~3" /Fo"%~2\wof.obj" /Fe"%~2\wof.exe" /link /NODEFAULTLIB /ENTRY:WinMainCRTStartup /SUBSYSTEM:WINDOWS,5.01 kernel32.lib user32.lib gdi32.lib winmm.lib shell32.lib advapi32.lib comdlg32.lib
 "@
 [IO.File]::WriteAllText($commandFile,$commands,[Text.Encoding]::ASCII)
 $commandLine = '"{0}" "{1}" "{2}" "{3}"' -f $commandFile,$VcVars,$OutputDirectory,(Join-Path $PSScriptRoot 'wof.cpp')

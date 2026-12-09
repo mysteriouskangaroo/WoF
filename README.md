@@ -4,12 +4,13 @@ A standalone Windows engine for the 1987 ShareData Wheel of Fortune game, preser
 
 ## Download and play
 
-[**Download the complete Windows game (ZIP)**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.0.2-Windows.zip)
+[**Download the complete Windows game (ZIP)**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.1.0-Windows.zip)
 
 Extract the ZIP into a writable folder and run `WheelOfFortune/wof.exe`. Everything needed to play is bundled; no DOSBox or developer tools are required. See [release downloads and upgrade instructions](releases/README.md).
 
-This repository contains the development source. Loose original game files, private imports and build outputs stay private. The default `PUZZLES.CSV` and optional `puzzles-gamers.csv` collections are tracked in this repository; the player ZIP under `releases/` bundles the runtime assets and default collection, with a fresh champion list and no shared puzzle history.
+This repository contains the development source. Loose original game files, private imports and build outputs stay private. The default `PUZZLES.CSV` and optional `puzzles-gamers.csv` collections are tracked in this repository; the player ZIP under `releases/` bundles the runtime assets and both collections, with a fresh champion list and no shared puzzle history.
 
+- Choose a puzzle CSV with a Windows file browser at the start of each new game; default to `PUZZLES.CSV`. Validate before playing and share separate seen history for each file.
 - Read up to 100,000 playable puzzles directly from an editable CSV.
 - Accept custom categories, with display limits that protect the original screen layout.
 - Show the puzzle's decade in the top-right corner when its optional DATE field can be parsed; leave it blank otherwise.
@@ -24,7 +25,9 @@ This repository contains the development source. Loose original game files, priv
 
 ## Play and edit puzzles
 
-`PUZZLES.CSV` is the original default collection restored from the 1.0.2 release. The contributed arcade collection is kept separately as `puzzles-gamers.csv`; the game does not load it automatically. To play that collection, back up your active `PUZZLES.CSV`, then copy `puzzles-gamers.csv` over it in the playing folder. Neither collection needs conversion.
+`PUZZLES.CSV` is the original default collection restored from the 1.0.2 release. At the start of each new game, including returning champions, the collection dialog starts with this file. Click **Browse...** to navigate folders and select another CSV, **Validate** to check it, then **Start game**. The dialog shows playable regular and bonus counts and keeps invalid files from starting a game. **Use default** restores the default path. Browsing, validating and cancelling do not mark puzzles seen.
+
+The bundled `puzzles-gamers.csv` is an optional arcade collection. Select it with Browse; there is no need to overwrite or rename your default CSV. Bonus labels are optional: a CSV containing only PUZZLE and CATEGORY works for all rounds. At least one playable regular puzzle is required.
 
 Keep `wof.exe`, `PUZZLES.CSV`, `girl.dat`, `wheels.dat`, `values.dat`, `champs.dat` and `clist.dat` together. Launch from a command prompt, Explorer or `Play.bat`:
 
@@ -32,6 +35,8 @@ Keep `wof.exe`, `PUZZLES.CSV`, `girl.dat`, `wheels.dat`, `values.dat`, `champs.d
 .\wof.exe
 # Alternatively, use assets and puzzles from another directory:
 .\wof.exe --game 'C:\games\Wheel_Of_Fortune'
+# Optionally select a collection directly and skip the dialog:
+.\wof.exe --puzzles 'D:\My Puzzles\custom.csv'
 ```
 
 Playing requires no DOSBox, Python, NASM or separately installed Visual C++ Redistributable. The resizable window preserves the CGA graphics, keyboard controls and PC-speaker sound. Press F1 to choose SPIN and F1 again to lock the rising/falling strength bar.
@@ -55,15 +60,17 @@ python .\upgrade\check_puzzles.py 'C:\games\Wheel_Of_Fortune\PUZZLES.CSV' --repo
 
 ## Shared puzzle history
 
-All players and installations on one Windows computer use **Common AppData\WoF\PUZZLES.HST**. This normally resolves to `C:\ProgramData\WoF\PUZZLES.HST` on Windows 7?11 and the All Users application-data folder on XP. Player names do not divide the history. The CSV is opened read-only and never receives seen flags.
+All players and Windows accounts on one computer share history for the selected collection. The default `PUZZLES.CSV` keeps its existing **Common AppData\WoF\PUZZLES.HST**, normally `C:\ProgramData\WoF\PUZZLES.HST` on Windows 7 through 11 (the All Users application-data folder on XP). Your existing default history is preserved.
+
+Other CSV files use `PUZZLES-<file-path-id>.HST` in the same shared directory. The identifier is a SHA-1 of the normalized absolute file path, with case, relative paths and short Windows names normalized. Reopening the same path across players retains its history; editing or reordering that file retains it too. A different path, including a renamed or moved file, has separate history even if its answers match another collection. The chooser starts at the default each new game rather than remembering the last selection. Player names do not divide history. The CSV is opened read-only and never receives seen flags.
 
 A round randomly selects an unseen eligible CSV row and saves its normalized answer when that round is assigned. It does not reserve or mark the other three rounds in advance. Exiting during a round keeps that answer marked seen. A crash immediately after assignment can also leave that answer recorded before its screen appears.
 
 Identity uses the full uppercase answer with normalized whitespace, independently of category or row position. Duplicate answers are excluded together after one has been used; changing categories or sorting the CSV does not revive them. Editing the answer's spelling or punctuation creates a different identity. Duplicate unseen rows can increase that answer's selection probability until it is used; selection is weighted by eligible CSV rows.
 
-New answers added to the CSV become eligible automatically. Bonus rounds choose unseen BR puzzles first, then unseen regular puzzles if no unseen BR remains. Regular rounds use regular puzzles only; once that pool is exhausted they may repeat regular answers while unseen BR answers stay reserved. Once every playable answer in the CSV has been seen, the game automatically starts another cycle. This clears the active seen set and appends a cycle marker; previous records are retained. This shared reset applies to other running games too. Concurrent Windows games serialize selection and saving through an exclusive file handle.
+New answers added to the CSV become eligible automatically. Bonus rounds choose unseen BR puzzles first, then unseen regular puzzles if no unseen BR remains. Regular rounds use regular puzzles only; once that pool is exhausted they may repeat regular answers while unseen BR answers stay reserved. Once every playable answer in the CSV has been seen, the game automatically starts another cycle. This clears the active seen set and appends a cycle marker; previous records are retained. This shared reset applies to other running games using that collection too. Concurrent Windows games serialize selection and saving through an exclusive file handle.
 
-Back up `PUZZLES.HST` to preserve history. The file is separate from the puzzle collection and grows by 64 bytes per played round, plus 64 bytes per cycle: approximately 6.4 MB per 100,000 rounds. Invalid or unwritable history stops selection with an error instead of silently repeating answers. Close games before restoring a backup. Renaming the file while games are closed deliberately starts a fresh history.
+Back up the collection's `.HST` file to preserve history. The file is separate from the puzzle collection and grows by 64 bytes per played round, plus 64 bytes per cycle: approximately 6.4 MB per 100,000 rounds. Invalid or unwritable history stops selection with an error instead of silently repeating answers. Close games before restoring a backup. Renaming the file while games are closed deliberately starts a fresh history.
 
 `--history 'C:\some\existing-folder\test.hst'` selects an isolated history file for testing; it overrides the system-wide default. `--no-history` is a diagnostic/reference mode. Automatic rollover is the default. `--stop-on-exhaustion` is a diagnostic flag that stops instead; `--new-cycle` explicitly restores the default.
 
@@ -131,6 +138,6 @@ Set the semantic version in `VERSION`, then create a player download:
 # Add -Install to update this local playing installation after validation.
 ```
 
-`Release.ps1` rebuilds and runs all source/native checks, stages only the runtime files, creates an empty `clist.dat`, writes a file manifest, compresses one `WheelOfFortune` folder and tests the exact extracted ZIP before replacing the release artifact. It includes the current CSV unchanged. No personal champions, machine-wide history, logs, developer dependencies, original DOS `menu.exe` or backup folders enter the download. Existing ZIPs remain recoverable in private staging when rebuilding the same version.
+`Release.ps1` rebuilds and runs all source/native checks, stages only the runtime files, creates an empty `clist.dat`, writes a file manifest, compresses one `WheelOfFortune` folder and tests the exact extracted ZIP before replacing the release artifact. It includes the current default CSV unchanged and the optional arcade CSV. No personal champions, machine-wide history, logs, developer dependencies, original DOS `menu.exe` or backup folders enter the download. Existing ZIPs remain recoverable in private staging when rebuilding the same version.
 
 The installed playing folder uses `INSTALL.txt`/`README.txt`; this README and build documentation live in the development repository. Old DOS launchers and tools from the local installation are archived under `local/legacy-installation/`. Earlier recoverable backups remain under the playing folder's `dev/` directory. The original executable needed for repeatable builds is retained privately under `local/original-game/`.

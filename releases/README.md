@@ -1,10 +1,10 @@
 # Player download
 
-[**Download WoF 1.0.2 for Windows**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.0.2-Windows.zip)
+[**Download WoF 1.1.0 for Windows**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.1.0-Windows.zip)
 
-Version 1.0.2 corrects the selector clock regression in 1.0.1: its movement is now twice the actual original rate.
+Version 1.1.0 adds a new-game CSV browser and validator, separate shared history for each puzzle file, and the optional arcade collection. Bonus labels remain optional.
 
-Extract the entire ZIP into a writable folder and run `WheelOfFortune/wof.exe` or `Play.bat`. The ZIP includes the Windows game, artwork, puzzle CSV and player instructions. No developer tools or DOSBox are needed. Do not use GitHub's source-code ZIP as the player download.
+Extract the entire ZIP into a writable folder and run `WheelOfFortune/wof.exe` or `Play.bat`. The ZIP includes the Windows game, artwork, default and arcade CSV collections, and player instructions. No developer tools or DOSBox are needed. Do not use GitHub's source-code ZIP as the player download.
 
 The download starts with an empty champion list and includes no seen-puzzle history. For upgrades, preserve your `clist.dat` and any customized `PUZZLES.CSV`; shared history remains in Common AppData. See `INSTALL.txt` inside the ZIP.
 

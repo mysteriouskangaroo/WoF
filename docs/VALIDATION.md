@@ -72,3 +72,9 @@ The complete source and Windows suites passed, including 14 solve-entry cases wi
 ## Version 1.0.2 release
 
 The full source/native suites and extracted-package checks passed. Comparative gameplay recorded a 717 ms original-clock cycle and a 361 ms corrected cycle (1.99x faster), after an initial 717/359 ms comparison (2.00x). Both traces verified the actual 48D3h timer divisor, all 24 levels and both endpoints. The Windows strength test also completed a negative-phase spin (-6, 78 animation steps) through the safe extended range. This corrects the 1.0.1 selector regression without changing the first-tile solve fix or human power limits.
+
+## Version 1.1.0 collection selection
+
+The new collection checks exercise the production validator and history transaction: absent TYPE/BR, bonus preference/fallback, invalid/missing/malformed files, all-BR rejection, Unicode filenames, case and relative aliases, different folders, persistent histories across edits, independent copies, default-history preservation and sixteen concurrent claims. An actual headless game loads an alternate CSV from a different working directory, checking its board, decade and history claim. These checks open no file-picker dialogs.
+
+The visible dialog was checked for default population, invalid-file rejection, Use default and cancellation. Automated completion of the Windows file browser did not finish successfully; visible automation was stopped at the user's request and removed from routine tests. Full manual folder navigation and Start game through Browse remain to be checked. Windows 11 remains the only runtime-tested OS.
