@@ -22,6 +22,7 @@ or cents.
 Four distinct prizes are drawn randomly for each bonus offer. Up/Down moves
 the highlight; Enter confirms. Winning adds the selected prize's exact value
 to your total. Losing adds nothing. The result shows its name and value.
+Press a fresh key to dismiss it before using the original champions menus.
 Prizes may be offered again in later games; no prize-history file is kept.
 
 The bundled seed contains 1,000 fictional 1980s-inspired prizes valued from

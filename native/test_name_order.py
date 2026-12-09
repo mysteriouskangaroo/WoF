@@ -53,6 +53,33 @@ def live(exe,game,folder):
     assert len(set(patches[0]))>1, 'Name check sampled an empty area'
     print('PASS: rendered human name pixels match in all three assigned vertical positions.',flush=True)
 
+def fresh(exe,game,folder,count=18,expect_os=True):
+    def job(index):
+        out=folder/f'fresh-{index}';out.mkdir(parents=True,exist_ok=True)
+        for name in ['girl.dat','wheels.dat','values.dat','champs.dat']:shutil.copy2(game/name,out/name)
+        (out/'clist.dat').write_bytes(bytes(162))
+        (out/'PUZZLES.CSV').write_bytes(b'PUZZLE,CATEGORY\nFRESH BOOT TEST,PHRASE\n')
+        script=out/'input.txt';script.write_text(''.join(f'{500+n*500} {key}\n' for n,key in enumerate(SETUP+[0x3920])))
+        state=out/'state.txt'
+        subprocess.run([str(exe),'--headless','--no-history','--scenario','starter','--game',str(out),
+                        '--timeout','90000','--script',str(script),'--state',str(state)],check=True,timeout=100)
+        result=dict(line.split('=',1) for line in state.read_text().splitlines())
+        order=list(map(int,result['name_rows'].split(',')))
+        assert result['fault']=='0' and int(result['player'])==order.index(0),result
+        if expect_os:assert result['name_seed_source']=='os',result
+        # Verify the actual rendered human name, not just the internal mapping.
+        y=294+20*order[0];rgb=Path(str(state)+'.rgb.bin').read_bytes()
+        patch=b''.join(rgb[(row*640+202)*4:(row*640+280)*4] for row in range(y,y+16))
+        return order[0],patch
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:results=list(pool.map(job,range(count)))
+    assert len({patch for _,patch in results})==1,'Fresh-launch human name did not move with its assigned row'
+    counts=collections.Counter(row+1 for row,_ in results)
+    # Distribution is reported, not forced: a random shuffle permits streaks.
+    print(f'PASS: {count} separate fresh launches without a forced seed; actual displayed human rows: {dict(sorted(counts.items()))}.',flush=True)
+
+
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--exe',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--game',type=Path);a=p.parse_args();probe(a.exe.resolve(),a.output.resolve())
-    if a.game:live(a.exe.resolve(),a.game.resolve(),a.output.resolve())
+    if a.game:
+        live(a.exe.resolve(),a.game.resolve(),a.output.resolve())
+        fresh(a.exe.resolve(),a.game.resolve(),a.output.resolve())

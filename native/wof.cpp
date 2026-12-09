@@ -43,14 +43,24 @@ static U16 startFrame, startSlot;
 // Indexed by logical player: shuffle occupants, preserve displayed seat order.
 static U8 nameRows[3] = {0, 1, 2};
 static bool fixedNameSeed;
-static U32 nameSeed;
+static U32 nameSeed, usedNameSeed;
+static const char *nameSeedSource = "unshuffled";
 static const U16 nameRowSites[] = {0x0a84, 0x0a9f, 0x0aee, 0x0b5b, 0x179b, 0x17c2, 0x17dd, 0x181f,
                                    0x184c, 0x1873, 0x1899, 0x18c0, 0x192c, 0x19a5, 0x19e2, 0x1a14,
                                    0x1bce, 0x1be9, 0x1c29, 0x3476, 0x3491, 0x34c1};
 static void shuffleNameRows() {
-    U32 random =
-        (fixedNameSeed ? nameSeed : timeGetTime() ^ GetCurrentProcessId() ^ readm(0x46c, 4)) ^
-        0x574f4653u;
+    U32 random = fixedNameSeed ? nameSeed : timeGetTime() ^ GetCurrentProcessId() ^ readm(0x46c, 4);
+    nameSeedSource = fixedNameSeed ? "fixed" : "timer";
+    if (!fixedNameSeed) {
+        HCRYPTPROV provider = 0;
+        if (CryptAcquireContextW(&provider, 0, 0, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT)) {
+            if (CryptGenRandom(provider, sizeof(random), (BYTE *)&random))
+                nameSeedSource = "os";
+            CryptReleaseContext(provider, 0);
+        }
+    }
+    usedNameSeed = random;
+    random ^= 0x574f4653u;
     if (!random)
         random = 0x574f4631u;
     for (int i = 0; i < 3; i++)
@@ -1893,6 +1903,9 @@ static void saveState() {
     lstrcatA(text, "\r\nhistory=");
     lstrcatA(text, historyPath);
     lstrcatA(text, "\r\n");
+    char shuffle[128];
+    wsprintfA(shuffle, "name_seed=%u\r\nname_seed_source=%s\r\n", usedNameSeed, nameSeedSource);
+    lstrcatA(text, shuffle);
     if (prizesLoaded) {
         char prize[256], count[24];
         prizeCountText(count);
@@ -1902,6 +1915,9 @@ static void saveState() {
                   prizeSelected, prizeChoices[prizeSelected].name,
                   prizeChoices[prizeSelected].value, count, prizeWasWon ? 1 : 0,
                   readm(0x2ef30 + 0x28b0 + (readm(0x2ef30 + 0x7bae, 2) % 3) * 4, 4));
+        lstrcatA(text, prize);
+        wsprintfA(prize, "prize_result_active=%u\r\nprize_acknowledged=%u\r\n",
+                  prizeResultActive ? 1 : 0, prizeResultAcknowledged ? 1 : 0);
         lstrcatA(text, prize);
     }
     saveFile(statePath, text, length(text));
@@ -2362,7 +2378,14 @@ extern "C" void WINAPI WinMainCRTStartup() {
     while (!stopped) {
         for (int i = 0; i < 20000 && !stopped; i++) {
             if (c.s[CS] == 0x1000) {
-                if ((scenario == 6 || scenario == 7) && c.ip == 0x2400) {
+                if ((scenario == 6 || scenario == 7) && (c.ip == 0x3f42 || c.ip == 0x3f99)) {
+                    convertPixels();
+                    artifact(c.ip == 0x3f42 ? "post-prize-menu.bin" : "champions-menu.bin", pixels,
+                             sizeof(pixels));
+                    artifact(c.ip == 0x3f42 ? "post-prize-cga.bin" : "champions-cga.bin",
+                             mem + 0xb8000, 16384);
+                }
+                if ((scenario == 6 || scenario == 7) && c.ip == 0x2409) {
                     scenarioCompleted = stopped = true;
                     break;
                 }
@@ -2391,8 +2414,12 @@ extern "C" void WINAPI WinMainCRTStartup() {
                     // Keep the result stable while its native panel is still visible.
                     prizeWasWon = readm(0x2ef30 + 0x480a, 2) != 0;
                     prizeResultActive = true;
-                } else if (c.ip == 0x2409)
-                    prizeResultActive = false;
+                } else if (prizeResultActive && c.ip == 0x2400) {
+                    if (!acknowledgePrizeResult())
+                        break;
+                } else if (c.ip == 0x3f1a || c.ip == 0x4561 || c.ip == 0x2409) {
+                    prizeMenuActive = prizeResultActive = false;
+                }
                 if (c.ip == 0x0043 && !beginGameCollection()) {
                     stopped = true;
                     break;

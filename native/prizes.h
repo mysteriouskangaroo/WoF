@@ -9,13 +9,13 @@ static U64 prizeCount;
 static U32 prizeSeed;
 static bool fixedPrizeSeed, prizesLoaded, prizeMenuActive, prizeResultActive;
 static U32 prizeCursor, prizeSelected;
-static bool prizeAnswerInjected, prizeWasWon;
+static bool prizeAnswerInjected, prizeWasWon, prizeResultAcknowledged;
 static char prizeProbePath[MAX_PATH];
 static const char *prizeError;
 static void resetPrizeRound() {
     prizesLoaded = prizeMenuActive = prizeResultActive = false;
     prizeCursor = prizeSelected = prizeCount = 0;
-    prizeAnswerInjected = prizeWasWon = false;
+    prizeAnswerInjected = prizeWasWon = prizeResultAcknowledged = false;
 }
 static bool prizeValue(const char *text, U32 *value) {
     *value = 0;
@@ -243,6 +243,68 @@ static bool beginPrizeRound() {
     prizesLoaded = true;
     prizeCursor = prizeSelected = 0;
     return true;
+}
+// Pause at the original result-to-champions boundary. Pump Windows input and
+// paint the result without executing CPU instructions or accumulating IRQs.
+static bool acknowledgePrizeResult() {
+    MSG message;
+    while (PeekMessageA(&message, 0, 0, 0, PM_REMOVE)) {
+        if (message.message == WM_QUIT)
+            stopped = true;
+        TranslateMessage(&message);
+        DispatchMessageA(&message);
+    }
+    keyHead = keyTail;
+    extendedKey = -1;
+    writem(0x2ef30 + 0x2756, 0, 2);
+    writem(0x2ef30 + 0x2758, 0, 2);
+    if (testMode) {
+        // Match the physical queue flush: inputs scheduled before this prompt
+        // cannot dismiss it or leak into the following menu.
+        while (scriptIndex < scriptCount && scriptTimes[scriptIndex] <= timeGetTime() - startTime)
+            scriptIndex++;
+        convertPixels();
+        artifact("prize-result.bin", pixels, sizeof(pixels));
+    }
+    if (window) {
+        InvalidateRect(window, 0, FALSE);
+        UpdateWindow(window);
+    }
+    while (!stopped) {
+        while (PeekMessageA(&message, 0, 0, 0, PM_REMOVE)) {
+            if (message.message == WM_QUIT)
+                stopped = true;
+            TranslateMessage(&message);
+            DispatchMessageA(&message);
+        }
+        if (stopped)
+            break;
+        if (nextKey(true)) {
+            prizeResultAcknowledged = true;
+            break;
+        }
+        if (testMode && scriptIndex < scriptCount &&
+            scriptTimes[scriptIndex] <= timeGetTime() - startTime) {
+            scriptIndex++;
+            prizeResultAcknowledged = true;
+            break;
+        }
+        if (testMode && timeGetTime() - startTime >= timeoutMs) {
+            stopped = true;
+            exitCode = 2;
+            writeLog("Prize result acknowledgement timed out");
+            break;
+        }
+        Sleep(10);
+    }
+    prizeResultActive = false;
+    keyHead = keyTail; // Acknowledgement cannot also choose a champions-menu item.
+    extendedKey = -1;
+    timerDebt = 0;
+    lastUpdate = frameTime = timeGetTime();
+    if (window)
+        InvalidateRect(window, 0, FALSE);
+    return !stopped;
 }
 static void prizeMoney(char text[24], U32 value) {
     if (value >= 1000)

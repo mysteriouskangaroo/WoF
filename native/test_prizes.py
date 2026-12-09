@@ -8,6 +8,9 @@ import hashlib
 import struct
 import shutil
 import subprocess
+import time
+import ctypes
+from ctypes import wintypes as W
 from run_smoke import SETUP, write_rgb_png
 
 
@@ -88,17 +91,73 @@ def run(exe,game,out):
         extra=[0x3920]+[0x5000]*slot+[0x1c0d,0x2e43,0x2044,0x324d,0x1c0d,0x1e41,0x1c0d]
         script=folder/'keys.txt';script.write_text(''.join(f'{500+n*500} {key}\n' for n,key in enumerate(SETUP+extra)))
         state=folder/'state.txt';memory=folder/'memory.bin'
-        subprocess.run([str(exe),'--headless','--no-history','--game',str(folder),'--prize-seed','0',
+        hidden=won
+        script_text=script.read_text()
+        if not hidden:script_text+='30000 7181\n31000 14624\n32000 7777\n'
+        script.write_text(script_text)
+        command=[str(exe),'--hidden-window' if hidden else '--headless','--no-history','--game',str(folder),'--prize-seed','0',
                         '--scenario','prize-win' if won else 'prize-loss','--timeout','90000','--script',str(script),
-                        '--name-order-seed','0','--state',str(state),'--memory',str(memory)],check=True,timeout=100)
+                        '--name-order-seed','0','--state',str(state),'--memory',str(memory)]
+        if hidden:
+            proc=subprocess.Popen(command)
+            try:
+                ready=Path(str(state)+'.prize-result.bin')
+                deadline=time.monotonic()+60
+                while not ready.exists() and time.monotonic()<deadline:
+                    assert proc.poll() is None,'Exited before the prize result'
+                    time.sleep(.02)
+                assert ready.exists(),'No prize result capture'
+                time.sleep(.2)
+                assert proc.poll() is None and not Path(str(state)+'.post-prize-menu.bin').exists(), 'Did not wait for acknowledgement'
+                user=ctypes.WinDLL('user32',use_last_error=True)
+                callback=ctypes.WINFUNCTYPE(W.BOOL,W.HWND,W.LPARAM)
+                user.EnumWindows.argtypes=[callback,W.LPARAM]
+                user.GetWindowThreadProcessId.argtypes=[W.HWND,ctypes.POINTER(W.DWORD)]
+                user.GetClassNameW.argtypes=[W.HWND,W.LPWSTR,ctypes.c_int]
+                user.PostMessageW.argtypes=[W.HWND,W.UINT,W.WPARAM,W.LPARAM]
+                windows=[]
+                @callback
+                def visit(hwnd,_):
+                    pid=W.DWORD();user.GetWindowThreadProcessId(hwnd,ctypes.byref(pid))
+                    if pid.value==proc.pid:
+                        kind=ctypes.create_unicode_buffer(64);user.GetClassNameW(hwnd,kind,64)
+                        if kind.value in ('WoFNativeWindow','#32770'):windows.append(hwnd)
+                    return True
+                user.EnumWindows(visit,0)
+                assert len(windows)==1,('Unexpected popup',windows)
+                # Exercise actual WM_CHAR and function-key input, without showing windows.
+                user.PostMessageW(windows[0],0x102 if slot==0 else 0x100,32 if slot==0 else 0x70,0)
+                for suffix,key in [('post-prize-menu.bin',32),('champions-menu.bin',65)]:
+                    ready=Path(str(state)+'.'+suffix)
+                    deadline=time.monotonic()+60
+                    while not ready.exists() and time.monotonic()<deadline:
+                        assert proc.poll() is None,'Exited before '+suffix
+                        time.sleep(.02)
+                    assert ready.exists(),'No '+suffix
+                    time.sleep(.1)
+                    user.PostMessageW(windows[0],0x102,key,0)
+                assert proc.wait(timeout=100)==0
+            finally:
+                if proc.poll() is None:proc.terminate();proc.wait()
+        else:subprocess.run(command,check=True,timeout=100)
         result=dict(line.split('=',1) for line in state.read_text().splitlines())
+        assert result['prize_result_active']=='0' and result['prize_acknowledged']=='1',result
         assert result['fault']=='0' and int(result['prize_selected'])==slot and int(result['prize_won'])==won,result
         assert (result['prize_name'],int(result['prize_value'])) in fixture
         assert int(result['prize_total'])==65530+(int(result['prize_value']) if won else 0),result
         assert (folder/'prizes.csv').read_bytes()==catalog
         write_rgb_png(folder/'PRIZE-SELECTION.png',Path(str(state)+'.prizes-menu.bin').read_bytes(),640,400)
-        write_rgb_png(folder/'PRIZE-RESULT.png',Path(str(state)+'.rgb.bin').read_bytes(),640,400)
-        print(f'PASS: actual bonus {"win" if won else "loss"}, option {slot+1}: {result["prize_name"]} (${result["prize_value"]}); total ${result["prize_total"]}.',flush=True)
+        write_rgb_png(folder/'PRIZE-RESULT.png',Path(str(state)+'.prize-result.bin').read_bytes(),640,400)
+        for prefix in ['post-prize','champions']:
+            rgb=Path(str(state)+'.'+prefix+'-menu.bin').read_bytes()
+            cga=Path(str(state)+'.'+prefix+'-cga.bin').read_bytes()
+            colors=[struct.pack('<I',v)*2 for v in [0,0x55ff55,0xff5555,0xffff55]]
+            for y in range(101,200):
+                row=b''.join(colors[(cga[(y&1)*8192+(y//2)*80+x//4]>>(6-(x&3)*2))&3] for x in range(320))
+                assert rgb[y*2*640*4:(y*2+1)*640*4]==row,'Prize overlay covers '+prefix+' menu'
+                assert rgb[(y*2+1)*640*4:(y*2+2)*640*4]==row
+            write_rgb_png(folder/(prefix.upper()+'-MENU.png'),rgb,640,400)
+        print(f'PASS: actual bonus {"win" if won else "loss"}, option {slot+1}: {result["prize_name"]} (${result["prize_value"]}); total ${result["prize_total"]}; acknowledgement and both champion menus work.',flush=True)
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         list(pool.map(lambda pair:play(*pair),[(True,0),(True,3),(False,3)]))
 
