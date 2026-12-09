@@ -117,6 +117,13 @@ static bool freeUiMidCaptured;
 static U32 bonusUiCaptureIndex = 0xffffffffu;
 static U8 bonusUiTrace[512];
 static U32 bonusUiTraceSize;
+struct FreeTurnEvent {
+    U16 row, column, letter, muted;
+};
+static FreeTurnEvent freeTurnEvents[52];
+static U32 freeTurnEventCount, freeTurnSoundStarts, freeTurnAudioBuffers, freeTurnSampleCount;
+static short freeTurnSamples[65536];
+static bool freeTurnToneStarted, testBonusMuted, testBonusRight, testBonusWarmed;
 static bool bonusChoiceClockStarted;
 static U32 bonusChoiceStart, bonusChoiceRandom, bonusChoiceTimeouts;
 static U32 bonusAutoConsonants, bonusAutoVowels, bonusConsonantMs, bonusVowelMs;
@@ -1222,6 +1229,35 @@ static void host_out(U16 port, U32 value, int width) {
             pitPhase[channel] = 0;
     }
 }
+// The free reveal uses normal-mode eligibility, which bypasses 1D8F/1E9E's
+// bonus-only sound call. Start the same D86 sequence at the actual glyph turn.
+// These are the original 4C63 sound setup writes, including its sound-enable
+// check. The original timer ISR advances the notes and turns the speaker off.
+static void freeLetterTurnSound() {
+    U32 ds = 0x2ef30;
+    U16 row = (U16)readm(linear(c.s[SS], reg(BP, 2) + 4), 2);
+    U16 column = (U16)readm(linear(c.s[SS], reg(BP, 2) + 6), 2);
+    if (row >= 4 || column >= 13)
+        return;
+    bool muted = readm(ds + 0x273b, 1) != 1;
+    if (testMode && freeTurnEventCount < 52) {
+        FreeTurnEvent *event = &freeTurnEvents[freeTurnEventCount++];
+        event->row = row;
+        event->column = column;
+        event->letter = (U16)readm(ds + 0x7b7a + row * 13 + column, 1);
+        event->muted = muted ? 1 : 0;
+    }
+    if (muted)
+        return;
+    writem(ds + 0x2746, 0x0d86, 2);
+    writem(ds + 0x2744, 0x0d86, 2);
+    writem(ds + 0x2748, 1, 2);
+    writem(ds + 0x273a, 1, 1);
+    host_out(0x61, speakerPort | 3, 1);
+    host_out(0x43, 0xb6, 1);
+    freeTurnSoundStarts++;
+    freeTurnToneStarted = true;
+}
 static HWAVEOUT audio;
 static WAVEHDR audioHeaders[4];
 static short audioBuffers[4][1024];
@@ -1239,7 +1275,13 @@ static void updateAudio() {
                     (speakerPort & 3) == 3 ? ((audioPhase / 2822400u) & 1 ? 3000 : -3000) : 0;
             }
             audioHeaders[b].dwFlags &= ~WHDR_DONE;
-            waveOutWrite(audio, &audioHeaders[b], sizeof(WAVEHDR));
+            MMRESULT queued = waveOutWrite(audio, &audioHeaders[b], sizeof(WAVEHDR));
+            if (testMode && queued == MMSYSERR_NOERROR && bonusUiPhase == BONUS_FREE_REVEAL &&
+                freeTurnToneStarted && (speakerPort & 3) == 3) {
+                freeTurnAudioBuffers++;
+                for (unsigned i = 0; i < 1024 && freeTurnSampleCount < 65536; i++)
+                    freeTurnSamples[freeTurnSampleCount++] = audioBuffers[b][i];
+            }
         }
 }
 static void initAudio() {
@@ -1903,6 +1945,12 @@ static void saveState() {
     lstrcatA(text, "\r\nhistory=");
     lstrcatA(text, historyPath);
     lstrcatA(text, "\r\n");
+    char sound[160];
+    wsprintfA(sound, "free_turn_events=%u\r\nfree_turn_sounds=%u\r\nfree_turn_audio_buffers=%u\r\n",
+              freeTurnEventCount, freeTurnSoundStarts, freeTurnAudioBuffers);
+    lstrcatA(text, sound);
+    artifact("free-turn-events.bin", freeTurnEvents, freeTurnEventCount * sizeof(FreeTurnEvent));
+    artifact("free-turn-audio.bin", freeTurnSamples, freeTurnSampleCount * sizeof(short));
     char shuffle[128];
     wsprintfA(shuffle, "name_seed=%u\r\nname_seed_source=%s\r\n", usedNameSeed, nameSeedSource);
     lstrcatA(text, shuffle);
@@ -2211,6 +2259,10 @@ extern "C" void WINAPI WinMainCRTStartup() {
                                                                : CSV_ANY;
         } else if (lstrcmpA(arg, "--original-meter-clock") == 0) {
             originalMeterClock = true; // Diagnostic baseline: unmodified BIOS tick source.
+        } else if (lstrcmpA(arg, "--test-bonus-muted") == 0) {
+            testBonusMuted = testMode = true;
+        } else if (lstrcmpA(arg, "--test-bonus-right") == 0) {
+            testBonusRight = testMode = true;
         } else if (lstrcmpA(arg, "--name-order-seed") == 0) {
             p = argument(p, value);
             nameSeed = decimal(value);
@@ -2438,10 +2490,21 @@ extern "C" void WINAPI WinMainCRTStartup() {
                 if (stopped)
                     break;
             }
+            if (testBonusRight && !testBonusWarmed && c.s[CS] == 0x4000 && c.ip == 9) {
+                // Diagnostic only: finish a real left-to-right pass first so
+                // Vanna's position AND saved sprite background are on the right.
+                // Replay the bridge's PUSH 0 / CALL 1CDA after free preparation.
+                testBonusWarmed = true;
+                writem(linear(c.s[SS], reg(SP, 2)), 0x0e89, 2);
+                c.ip = 6;
+            }
             if (c.s[CS] == 0x4000 && c.ip == 6) {
                 // Present the given letters from the start of their reveal,
                 // independently of the temporary availability table it uses.
                 bonusUiPhase = BONUS_FREE_REVEAL;
+                freeTurnEventCount = freeTurnSoundStarts = freeTurnAudioBuffers =
+                    freeTurnSampleCount = 0;
+                freeTurnToneStarted = false;
                 bonusConsonantCount = bonusVowelValid = 0;
                 resetBonusChoiceTiming();
                 freeUiMidCaptured = false;
@@ -2468,6 +2531,14 @@ extern "C" void WINAPI WinMainCRTStartup() {
                 else if (c.ip == 0x21fd)
                     bonusUiPhase = 0;
             }
+            // Apply diagnostic start conditions after 1CDA's sound/timer setup.
+            if (bonusUiPhase == BONUS_FREE_REVEAL && c.s[CS] == 0x1000 && c.ip == 0x1cea) {
+                if (testBonusMuted)
+                    writem(0x2ef30 + 0x273b, 0, 1);
+            }
+            if (bonusUiPhase == BONUS_FREE_REVEAL && c.s[CS] == 0x1000 &&
+                (c.ip == 0x2546 || c.ip == 0x26e2))
+                freeLetterTurnSound();
             if ((bonusUiPhase == 1 || bonusUiPhase == 2) && c.s[CS] == 0x1000 &&
                 (c.ip == 0x422c || c.ip == 0x4136))
                 pollBonusChoice(timeGetTime());

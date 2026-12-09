@@ -187,6 +187,8 @@ def run(exe,game,folder):
             assert state['bonus_phase']=='4','Bonus panels did not clear for timed solving'
             assert state['choice_timeouts']=='0' and state['auto_consonants']==state['auto_vowels']=='0',state
             assert 0<int(state['consonant_ms'])<30000 and 0<int(state['vowel_ms'])<10000,state
+            assert int(state['free_turn_sounds'])==sum(chr(c) in 'RSTLNE' for c in board)
+            assert int(state['free_turn_audio_buffers'])>0,'Free-letter reveal produced no queued audio'
             verify_bonus_ui(out)
         else:
             assert state['decade']=="90's"

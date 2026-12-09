@@ -24,5 +24,6 @@ Invoke-Check -Arguments @((Join-Path $PSScriptRoot 'test_collections.py'), '--ex
 Invoke-Check -Arguments @((Join-Path $PSScriptRoot 'test_prizes.py'), '--exe', $Exe, '--output', (Join-Path $OutputDirectory 'prizes'), '--game', $GameRoot)
 Invoke-Check -Arguments @((Join-Path $PSScriptRoot 'test_name_order.py'), '--exe', $Exe, '--output', (Join-Path $OutputDirectory 'name-order'), '--game', $GameRoot)
 Invoke-Check -Arguments @((Join-Path $PSScriptRoot 'run_smoke.py'), '--exe', $Exe, '--game', $GameRoot, '--output', (Join-Path $OutputDirectory 'gameplay'))
+Invoke-Check -Arguments @((Join-Path $PSScriptRoot 'test_bonus_sound.py'), '--exe', $Exe, '--output', (Join-Path $OutputDirectory 'bonus-sound'), '--game', $GameRoot)
 Invoke-Check -Arguments @((Join-Path $PSScriptRoot 'test_bonus_clock.py'), '--exe', $Exe, '--output', (Join-Path $OutputDirectory 'bonus-clock'), '--game', $GameRoot)
 Write-Output "Windows validation passed. Reports and screenshots: $OutputDirectory"
