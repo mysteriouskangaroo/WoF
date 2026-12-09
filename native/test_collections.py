@@ -88,6 +88,7 @@ def run(exe, game, out):
     assert len(entries(Path(live['history'])))==1
     print('PASS: actual gameplay loads the alternate CSV, date and separate history from another working directory.',flush=True)
     menu_checks(exe, assets, root)
+    preference_checks(exe, assets, other, root)
     (out/'COLLECTION_REPORT.json').write_text(json.dumps({'passed':True,'evidence':str(root),'file_dialogs_opened':False},indent=2)+'\n')
 
 
@@ -163,6 +164,58 @@ def menu_checks(exe, assets, root):
         finally:
             if proc.poll() is None:proc.terminate();proc.wait()
     print('PASS: DOS-font menu keep/change/exit gating, invalid defaults, original title rendering, actual hidden-window F1/Escape input and gameplay; no picker popups.',flush=True)
+
+
+def preference_checks(exe, assets, other, root):
+    folder=root/'preferences';folder.mkdir()
+    settings=assets/'wof-settings.ini'
+    def remember(path, expected=0):
+        report=folder/'save.txt'
+        result=subprocess.run([str(exe),'--collection-probe','--no-history','--remember-collection',
+                               '--game',str(assets),'--puzzles',str(path),'--state',str(report)],timeout=20)
+        data=dict(line.split('=',1) for line in report.read_text(encoding='utf-8').splitlines())
+        assert result.returncode==expected,(result.returncode,data)
+        return data
+    def reopen(key=0):
+        report=folder/'reopen.txt'
+        subprocess.run([str(exe),'--collection-menu-probe','--no-history','--game',str(assets),
+                        '--menu-key',str(key),'--state',str(report)],check=True,timeout=20)
+        return dict(line.split('=',1) for line in report.read_text(encoding='utf-8').splitlines())
+    remember(other)
+    original=settings.read_bytes();assert original.decode('utf-16').startswith('[Puzzles]\r\nFile=')
+    for key in [0,27,0x3c00]:
+        data=reopen(key);assert Path(data['file'])==other and data['valid']=='1',data
+        assert settings.read_bytes()==original,'Viewing/cancelling/change request overwrote preference'
+    remember(assets/'missing.csv',expected=1);assert settings.read_bytes()==original
+    # A missing saved file stays visible in the DOS prompt; never silently switch collections.
+    content=other.read_bytes();other.unlink()
+    try:
+        data=reopen(0x3b00);assert data['valid']=='0' and data['action']=='0' and Path(data['file'])==other
+        assert settings.read_bytes()==original
+    finally:other.write_bytes(content)
+    assert reopen()['valid']=='1'
+    # Failed atomic replacement preserves the existing state and leaves no partial temp files.
+    settings.unlink();settings.mkdir()
+    try:
+        remember(assets/'PUZZLES.CSV',expected=1)
+        assert settings.is_dir() and not list(assets.glob('wof-settings.ini.*.tmp'))
+    finally:settings.rmdir();settings.write_bytes(original)
+    # Concurrent saves produce one complete, valid last-selected path.
+    import concurrent.futures
+    def save(index):
+        path=other if index%2 else assets/'PUZZLES.CSV'
+        report=folder/f'concurrent-{index}.txt'
+        subprocess.run([str(exe),'--collection-probe','--no-history','--remember-collection',
+                        '--game',str(assets),'--puzzles',str(path),'--state',str(report)],check=True,timeout=20)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:list(pool.map(save,range(16)))
+    assert Path(reopen()['file']) in [other,assets/'PUZZLES.CSV']
+    assert not list(assets.glob('wof-settings.ini.*.tmp'))
+    # Corrupt preferences use the initial default; selecting that default explicitly persists it.
+    settings.write_bytes(b'not a valid settings file')
+    assert Path(reopen()['file'])==assets/'PUZZLES.CSV'
+    remember(other);remember(assets/'PUZZLES.CSV')
+    assert Path(reopen()['file'])==assets/'PUZZLES.CSV'
+    print('PASS: saved CSV survives separate processes, Unicode paths, cancellation, missing files, failed writes and concurrent saves; default selection persists.',flush=True)
 
 
 if __name__=='__main__':

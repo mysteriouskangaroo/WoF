@@ -4,6 +4,8 @@ WHEEL OF FORTUNE FOR WINDOWS
 2. Double-click wof.exe or Play.bat. No installer is needed.
 3. Keep all the supplied .dat files and PUZZLES.CSV beside wof.exe.
 4. At each new game, the DOS-style prompt shows the loaded CSV and count.
+   Your accepted file choice is remembered after closing the game. First use
+   starts at PUZZLES.CSV. Keep wof-settings.ini to preserve this preference.
    F1 keeps it and continues; F2 opens the file picker; Escape exits.
    Only F2 opens a Windows dialog. Browse selects a CSV from any folder.
    Validate checks it; Use this file returns to the prompt. F1 then starts.
@@ -17,6 +19,11 @@ an oscillating strength bar. The puzzle is hidden while choosing strength.
 Edit PUZZLES.CSV to add puzzles and categories; restart the game afterward.
 See CSV Instructions.txt for columns, bonus-round types and date handling.
 
+Edit prizes.csv beside wof.exe to change the bonus prizes. Four distinct
+prizes are offered each time; Up/Down and Enter select one. Winning awards
+its listed value. The seed has 1,000 fictional 1980s-style prizes worth
+$5,000-$15,000. See Prize Instructions.txt.
+
 Seen puzzles are shared across Windows users separately for each CSV. The
 default uses Common AppData\WoF\PUZZLES.HST (normally C:\ProgramData\WoF).
 Other CSV paths use PUZZLES-<file-path-id>.HST in the same directory. Editing
@@ -27,8 +34,8 @@ starts with an empty champion list. It does not include anyone's history.
 
 To upgrade an existing installation, close the game and back up its folder.
 Replace the program and artwork with the new files. Keep your clist.dat to
-preserve champions. Keep your CSV files if you customized them. Shared seen
-history stays in Common AppData and is not replaced by the ZIP.
+preserve champions. Keep your customized puzzle CSVs, prizes.csv and
+wof-settings.ini too. Shared seen history stays in Common AppData and is not replaced by the ZIP.
 
 No DOSBox, Python, compiler, NASM or VC++ redistributable is required to play.
 The compatibility target is Windows XP SP3, 7, 8, 10 and 11. Runtime testing

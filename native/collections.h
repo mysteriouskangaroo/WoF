@@ -2,11 +2,13 @@
 #pragma once
 static WCHAR selectedCsvPath[MAX_PATH], argumentCsvPath[MAX_PATH];
 static char baseHistoryPath[MAX_PATH], historyDirectoryArgument[MAX_PATH];
-static bool explicitHistoryPath, collectionProbeMode, collectionClaimProbe, forceCollectionMenu;
+static bool explicitHistoryPath, collectionProbeMode, collectionClaimProbe, forceCollectionMenu,
+    collectionRememberProbe;
 static bool collectionMenuActive, collectionMenuValid, collectionMenuProbe;
 static WCHAR collectionMenuPath[MAX_PATH];
 static U16 collectionMenuProbeKey;
 static U16 nextKey(bool consume);
+static void resetPrizeRound();
 static void convertPixels();
 static void artifact(const char *name, const void *data, U32 size);
 static void pixelRect(int x, int y, int width, int height, U32 color);
@@ -148,7 +150,78 @@ static bool validateCollection(const WCHAR *input, WCHAR canonical[MAX_PATH], U3
     collectionError = L"";
     return true;
 }
-static bool chooseCollection(const WCHAR *input) {
+// Per-installation preference, kept separate from CSVs and machine-wide history.
+// UTF-16 INI text preserves Unicode paths. Replace the complete file atomically.
+static const WCHAR settingsPrefix[] = L"\xfeff[Puzzles]\r\nFile=";
+static bool collectionSettingsPath(WCHAR path[MAX_PATH]) {
+    WCHAR root[MAX_PATH];
+    if (!MultiByteToWideChar(CP_ACP, 0, gameRoot, -1, root, MAX_PATH) ||
+        wideLength(root) + 60 >= MAX_PATH)
+        return false;
+    wsprintfW(path, L"%s\\wof-settings.ini", root);
+    return true;
+}
+static bool readCollectionPreference(WCHAR path[MAX_PATH]) {
+    WCHAR filename[MAX_PATH], text[MAX_PATH + 32];
+    path[0] = 0;
+    if (!collectionSettingsPath(filename))
+        return false;
+    HANDLE file =
+        CreateFileW(filename, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    if (file == INVALID_HANDLE_VALUE)
+        return false;
+    DWORD size = GetFileSize(file, 0), got = 0;
+    bool ok = size >= sizeof(settingsPrefix) + 4 && size < sizeof(text) && !(size & 1) &&
+              ReadFile(file, text, size, &got, 0) && got == size;
+    CloseHandle(file);
+    if (!ok)
+        return false;
+    unsigned prefix = sizeof(settingsPrefix) / sizeof(WCHAR) - 1, n = size / sizeof(WCHAR);
+    for (unsigned i = 0; i < prefix; i++)
+        if (text[i] != settingsPrefix[i])
+            return false;
+    if (text[n - 2] != '\r' || text[n - 1] != '\n' || n - prefix - 2 >= MAX_PATH)
+        return false;
+    for (unsigned i = prefix; i < n - 2; i++)
+        if (text[i] < 32)
+            return false;
+    text[n - 2] = 0;
+    wideCopy(path, text + prefix);
+    return path[0] != 0;
+}
+static bool saveCollectionPreference(const WCHAR *path) {
+    WCHAR filename[MAX_PATH], temporary[MAX_PATH], text[MAX_PATH + 32], previous[MAX_PATH];
+    if (!collectionSettingsPath(filename))
+        return false;
+    if (readCollectionPreference(previous) && wideEqual(previous, path))
+        return true;
+    // CREATE_NEW avoids collisions between simultaneously running games.
+    HANDLE file = INVALID_HANDLE_VALUE;
+    for (unsigned attempt = 0; attempt < 8 && file == INVALID_HANDLE_VALUE; attempt++) {
+        wsprintfW(temporary, L"%s.%u-%u.tmp", filename, GetCurrentProcessId(),
+                  timeGetTime() + attempt);
+        file = CreateFileW(temporary, GENERIC_WRITE, 0, 0, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, 0);
+        if (file == INVALID_HANDLE_VALUE && GetLastError() != ERROR_FILE_EXISTS)
+            return false;
+    }
+    if (file == INVALID_HANDLE_VALUE)
+        return false;
+    wideCopy(text, settingsPrefix);
+    wideCopy(text + wideLength(text), path);
+    wideCopy(text + wideLength(text), L"\r\n");
+    DWORD bytes = wideLength(text) * sizeof(WCHAR), written = 0;
+    bool ok =
+        WriteFile(file, text, bytes, &written, 0) && written == bytes && FlushFileBuffers(file);
+    CloseHandle(file);
+    if (ok)
+        ok = MoveFileExW(temporary, filename, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) !=
+             0;
+    if (!ok)
+        DeleteFileW(temporary);
+    return ok;
+}
+static bool chooseCollection(const WCHAR *input, bool remember = false) {
     WCHAR canonical[MAX_PATH];
     U32 total, regular;
     char destination[MAX_PATH];
@@ -156,6 +229,11 @@ static bool chooseCollection(const WCHAR *input) {
         return false;
     if (!collectionHistoryPath(canonical, destination)) {
         collectionError = L"Cannot prepare separate puzzle history for this file.";
+        return false;
+    }
+    if (remember && !saveCollectionPreference(canonical)) {
+        collectionError =
+            L"Cannot save the puzzle-file preference. Check that the game folder is writable.";
         return false;
     }
     wideCopy(selectedCsvPath, canonical);
@@ -213,8 +291,8 @@ static bool collectionDialogValidate(HWND dialog, bool start) {
     WCHAR input[MAX_PATH], canonical[MAX_PATH], status[512];
     U32 total, regular;
     GetDlgItemTextW(dialog, COLLECTION_PATH, input, MAX_PATH);
-    bool ok =
-        start ? chooseCollection(input) : validateCollection(input, canonical, &total, &regular);
+    bool ok = start ? chooseCollection(input, true)
+                    : validateCollection(input, canonical, &total, &regular);
     if (ok) {
         if (start) {
             total = collectionTotal;
@@ -354,7 +432,8 @@ static bool showCollectionDialog() {
 // The game stays paused on its own screen until the player chooses a file.
 // Rendering uses the same bitmap font and CGA palette as the native bonus UI.
 static void prepareCollectionMenu() {
-    defaultCsvPath(collectionMenuPath);
+    if (!readCollectionPreference(collectionMenuPath))
+        defaultCsvPath(collectionMenuPath);
     selectedCsvPath[0] = 0;
     collectionTotal = collectionRegular = 0;
     collectionMenuValid = chooseCollection(collectionMenuPath);
@@ -368,7 +447,7 @@ static int collectionMenuInput(U16 key) {
     if (key == 0x3c00 || ch == 'c' || ch == 'C')
         return 2;
     if (key == 0x3b00 || ch == 13) {
-        collectionMenuValid = chooseCollection(collectionMenuPath);
+        collectionMenuValid = chooseCollection(collectionMenuPath, true);
         return collectionMenuValid ? 1 : 0;
     }
     return 0;
@@ -464,6 +543,7 @@ static bool showCollectionMenu() {
     return ok;
 }
 static bool beginGameCollection() {
+    resetPrizeRound();
     U32 before = timeGetTime();
     bool ok;
     if (forceCollectionMenu || !testMode && !argumentCsvPath[0])
@@ -474,7 +554,7 @@ static bool beginGameCollection() {
             wideCopy(path, argumentCsvPath);
         else
             defaultCsvPath(path);
-        ok = chooseCollection(path);
+        ok = chooseCollection(path, !testMode);
         if (!ok) {
             exitCode = 1;
             if (!headless && !hiddenWindow)

@@ -35,3 +35,7 @@ wof-native.log
 local/
 # Player downloads are intentionally versioned here.
 !releases/*.zip
+
+# Per-installation player preferences (never shipped).
+wof-settings.ini
+wof-settings.ini.*.tmp

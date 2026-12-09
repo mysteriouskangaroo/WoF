@@ -1,0 +1,35 @@
+BONUS PRIZES
+
+Edit prizes.csv beside wof.exe. It is shared by every puzzle collection.
+Save before the bonus round; no conversion or rebuild is needed.
+
+Required columns: PRIZE,VALUE (NAME may replace PRIZE).
+Example:
+PRIZE,VALUE
+1985 TOYOTA CELICA,12500
+NES WITH R.O.B. GAME ROOM,6500
+1000 LBS OF JELLY BEANS,7500
+TAHITI FIRST CLASS TRIP,14500
+
+Include 4 to 10,000 unique prize names. Names allow up to 48 printable ASCII
+characters. Save as ASCII or UTF-8, with normal CSV quoting. Text is shown in
+uppercase and wraps within the prize cards. Duplicate names are rejected
+after case/whitespace normalization. Values must be whole-dollar integers
+from 1 to 999999, without dollar signs, commas or cents.
+
+Four distinct prizes are drawn randomly for each bonus offer. Up/Down moves
+the highlight; Enter confirms. Winning adds the selected prize's exact value
+to your total. Losing adds nothing. The result shows its name and value.
+Prizes may be offered again in later games; no prize-history file is kept.
+
+The bundled seed contains 1,000 fictional 1980s-inspired prizes valued from
+$5,000 to $15,000, including cars, computers, arcade machines, electronics,
+trips, furniture, outdoor gear, toys and ridiculous quantities of candy.
+These are game values, not documented historical retail prices.
+
+A missing prizes.csv uses the original four prizes for older installations.
+An existing but invalid catalog reports an error instead of ignoring edits.
+Keep your customized prizes.csv when installing updates.
+
+Sources and reproducible seed generation:
+https://github.com/mysteriouskangaroo/WoF/blob/main/docs/PRIZE_CATALOG.md

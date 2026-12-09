@@ -180,6 +180,7 @@ static void host_fault(const char *text) {
 #include "csv.h"
 #include "history.h"
 #include "collections.h"
+#include "prizes.h"
 static bool loadFile(const char *path, U8 *buffer, U32 capacity, U32 *size) {
     HANDLE f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING,
                            FILE_ATTRIBUTE_NORMAL, 0);
@@ -555,7 +556,8 @@ static void dosInterrupt() {
     c.flags &= ~CF;
     if (ah == 6 && (dx & 255) == 255) {
         scenarioPoll();
-        if (stopped || (scenario == 1 || scenario == 4) && scenarioStarted && c.ip == 0xec0)
+        if (stopped || (scenario == 1 || scenario == 4 || scenario == 6 || scenario == 7) &&
+                           scenarioStarted && c.ip == 0xec0)
             return;
         bool blocking = instruction_ip == 0x4d35 && c.s[CS] == 0x1000;
         U32 caller = readm(linear(c.s[SS], reg(SP, 2)), 2);
@@ -1383,6 +1385,7 @@ static void convertPixels() {
         renderPuzzleDecade(palette);
     } else
         zero(pixels, sizeof(pixels));
+    renderPrizes(palette);
     renderCollectionMenu(palette);
 }
 static void releaseFrame() {
@@ -1728,11 +1731,13 @@ static void scenarioPoll() {
         scenarioCompleted = stopped = true;
         return;
     }
-    if ((scenario == 1 || scenario == 4) && csvInitialized && keyHead >= 8 && !scenarioStarted &&
-        instruction_ip == 0x4d35) {
+    if ((scenario == 1 || scenario == 4 || scenario == 6 || scenario == 7) && csvInitialized &&
+        keyHead >= 8 && !scenarioStarted && instruction_ip == 0x4d35) {
         const U8 stub[] = {0xc7, 0x06, 0x08, 0x48, 0x03, 0x00, 0xc7, 0x06, 0x04, 0x48, 0x00, 0x00,
                            0xc7, 0x06, 0xb0, 0x28, 0xe8, 0x03, 0xe8, 0xa4, 0x11, 0xeb, 0xfe};
         copy(mem + 0x10ec0, stub, sizeof(stub));
+        if (scenario == 6 || scenario == 7)
+            writem(0x10ec0 + 16, 65530, 2);
         c.ip = 0xec0;
         scenarioStarted = true;
         return;
@@ -1754,6 +1759,12 @@ static void scenarioPoll() {
             writeLog("Bonus scenario completed");
             scenarioCompleted = stopped = true;
         }
+    }
+    if ((scenario == 6 || scenario == 7) && bonusUiPhase == 4 && !prizeAnswerInjected &&
+        instruction_ip == 0x4d48 && readm(linear(c.s[SS], reg(SP, 2)), 2) == 0x06b4) {
+        enqueue(scenario == 6 ? 0x3042 : 0x2c5a);
+        enqueue(0x1c0d);
+        prizeAnswerInjected = true;
     }
     if (scenario == 4 && scenarioStarted && bonusUiPhase == 4) {
         writeLog("Bonus timeout scenario completed");
@@ -1882,6 +1893,16 @@ static void saveState() {
     lstrcatA(text, "\r\nhistory=");
     lstrcatA(text, historyPath);
     lstrcatA(text, "\r\n");
+    if (prizesLoaded) {
+        char prize[256];
+        wsprintfA(prize,
+                  "prize_selected=%u\r\nprize_name=%s\r\nprize_value=%u\r\nprize_count=%u\r\nprize_"
+                  "won=%u\r\nprize_total=%u\r\n",
+                  prizeSelected, prizeChoices[prizeSelected].name,
+                  prizeChoices[prizeSelected].value, prizeCount, prizeWasWon ? 1 : 0,
+                  readm(0x2ef30 + 0x28b0 + (readm(0x2ef30 + 0x7bae, 2) % 3) * 4, 4));
+        lstrcatA(text, prize);
+    }
     saveFile(statePath, text, length(text));
     saveFile(capturePath, mem + 0xb8000, 16384);
     saveFile(memoryPath, mem, sizeof(mem));
@@ -2125,6 +2146,8 @@ extern "C" void WINAPI WinMainCRTStartup() {
                        : lstrcmpA(value, "round") == 0         ? 3
                        : lstrcmpA(value, "bonus-timeout") == 0 ? 4
                        : lstrcmpA(value, "starter") == 0       ? 5
+                       : lstrcmpA(value, "prize-win") == 0     ? 6
+                       : lstrcmpA(value, "prize-loss") == 0    ? 7
                                                                : 0;
             testMode = true;
         } else if (lstrcmpA(arg, "--interpret-csv") == 0)
@@ -2134,12 +2157,21 @@ extern "C" void WINAPI WinMainCRTStartup() {
             explicitHistoryPath = true;
         } else if (lstrcmpA(arg, "--history-dir") == 0)
             p = argument(p, historyDirectoryArgument);
-        else if (lstrcmpA(arg, "--puzzles") == 0)
+        else if (lstrcmpA(arg, "--prize-probe") == 0) {
+            p = argument(p, prizeProbePath);
+            headless = true;
+        } else if (lstrcmpA(arg, "--prize-seed") == 0) {
+            p = argument(p, value);
+            prizeSeed = decimal(value);
+            fixedPrizeSeed = true;
+        } else if (lstrcmpA(arg, "--puzzles") == 0)
             p = argument(p, value); // Wide command-line scan retains Unicode in this argument.
         else if (lstrcmpA(arg, "--collection-probe") == 0) {
             collectionProbeMode = true;
             headless = true;
-        } else if (lstrcmpA(arg, "--claim-collection") == 0)
+        } else if (lstrcmpA(arg, "--remember-collection") == 0)
+            collectionRememberProbe = true;
+        else if (lstrcmpA(arg, "--claim-collection") == 0)
             collectionClaimProbe = true;
         else if (lstrcmpA(arg, "--test-collection-menu") == 0)
             forceCollectionMenu = true;
@@ -2201,6 +2233,28 @@ extern "C" void WINAPI WinMainCRTStartup() {
             testMode = true;
         }
     }
+    if (prizeProbePath[0]) {
+        bool ok = loadPrizes(prizeProbePath, fixedPrizeSeed ? prizeSeed : 1987);
+        static char report[2048];
+        wsprintfA(report, "valid=%u\ncount=%u\n", ok ? 1 : 0, prizeCount);
+        for (unsigned i = 0; ok && i < 4; i++)
+            wsprintfA(report + length(report), "prize%u=%s|%u\n", i, prizeChoices[i].name,
+                      prizeChoices[i].value);
+        if (!ok) {
+            lstrcatA(report, "error=");
+            lstrcatA(report, prizeError);
+            lstrcatA(report, "\n");
+        }
+        saveFile(statePath, report, length(report));
+        if (ok) {
+            prizeMenuActive = true;
+            mem[0x449] = 4;
+            cgaColorSelect = 0x10;
+            convertPixels();
+            saveFile(capturePath, pixels, sizeof(pixels));
+        }
+        ExitProcess(ok ? 0 : 1);
+    }
     if (nameProbePath[0])
         nameOrderProbe(nameProbePath, statePath);
     if (clockProbe[0])
@@ -2239,9 +2293,13 @@ extern "C" void WINAPI WinMainCRTStartup() {
         cgaColorSelect = 0x10;
         convertPixels();
         saveFile(capturePath, pixels, sizeof(pixels));
-        char report[256];
+        static char report[2048], chosen[MAX_PATH * 3];
+        WideCharToMultiByte(CP_UTF8, 0, collectionMenuPath, -1, chosen, sizeof(chosen), 0, 0);
         wsprintfA(report, "action=%d\nvalid=%u\ncount=%u\n", action, collectionMenuValid ? 1 : 0,
                   collectionTotal);
+        lstrcatA(report, "file=");
+        lstrcatA(report, chosen);
+        lstrcatA(report, "\n");
         saveFile(statePath, report, length(report));
         ExitProcess(0);
     }
@@ -2251,7 +2309,7 @@ extern "C" void WINAPI WinMainCRTStartup() {
             wideCopy(path, argumentCsvPath);
         else
             defaultCsvPath(path);
-        bool ok = chooseCollection(path);
+        bool ok = chooseCollection(path, collectionRememberProbe);
         int status = ok ? 0 : 1;
         U8 record[84] = {0};
         if (ok && collectionClaimProbe) {
@@ -2301,6 +2359,37 @@ extern "C" void WINAPI WinMainCRTStartup() {
     while (!stopped) {
         for (int i = 0; i < 20000 && !stopped; i++) {
             if (c.s[CS] == 0x1000) {
+                if ((scenario == 6 || scenario == 7) && c.ip == 0x2400) {
+                    scenarioCompleted = stopped = true;
+                    break;
+                }
+                if (c.ip == 0x20c0) {
+                    if (!beginPrizeRound())
+                        break;
+                    prizeMenuActive = true;
+                } else if (prizeMenuActive && (c.ip == 0x401b || c.ip == 0x4069))
+                    prizeCursor = readm(linear(c.s[SS], (reg(BP, 2) - 4) & 65535), 2) % 4;
+                else if (prizeMenuActive && c.ip == 0x21ae) {
+                    prizeSelected = reg(AX, 2) % 4;
+                    if (testMode) {
+                        convertPixels();
+                        artifact("prizes-menu.bin", pixels, sizeof(pixels));
+                    }
+                    prizeMenuActive = false;
+                    char message[128];
+                    wsprintfA(message, "Selected bonus prize: %s ($%u)",
+                              prizeChoices[prizeSelected].name, prizeChoices[prizeSelected].value);
+                    writeLog(message);
+                } else if (prizesLoaded && c.ip == 0x3248) {
+                    if (!awardPrize())
+                        break;
+                } else if (prizesLoaded && c.ip == 0x2361) {
+                    // Original cleanup clears 480A at 23B0 before acknowledgement.
+                    // Keep the result stable while its native panel is still visible.
+                    prizeWasWon = readm(0x2ef30 + 0x480a, 2) != 0;
+                    prizeResultActive = true;
+                } else if (c.ip == 0x2409)
+                    prizeResultActive = false;
                 if (c.ip == 0x0043 && !beginGameCollection()) {
                     stopped = true;
                     break;

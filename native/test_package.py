@@ -11,8 +11,8 @@ from run_smoke import SETUP
 def run(game, output):
     output.mkdir(parents=True, exist_ok=True)
     manifest=json.loads((game/'MANIFEST.json').read_text(encoding='utf-8-sig'))
-    expected={'wof.exe','PUZZLES.CSV','puzzles-gamers.csv','girl.dat','wheels.dat','values.dat','champs.dat','clist.dat',
-              'Play.bat','INSTALL.txt','CSV Instructions.txt','CREDITS.txt','VERSION'}
+    expected={'wof.exe','PUZZLES.CSV','puzzles-gamers.csv','prizes.csv','girl.dat','wheels.dat','values.dat','champs.dat','clist.dat',
+              'Play.bat','INSTALL.txt','CSV Instructions.txt','Prize Instructions.txt','CREDITS.txt','VERSION'}
     assert {p.name for p in game.iterdir()}==expected|{'MANIFEST.json'}, 'Unexpected download contents'
     assert {f['name'] for f in manifest['files']}==expected
     for file in manifest['files']:
@@ -41,6 +41,11 @@ def run(game, output):
         checked=dict(line.split('=',1) for line in report.read_text(encoding='utf-8').splitlines())
         assert checked['valid']=='1' and int(checked['regular'])>0
         if collection=='puzzles-gamers.csv':assert checked['bonus']=='0'
+    prize_report=output/'prize-catalog.txt'
+    subprocess.run([str(game/'wof.exe'),'--prize-probe',str(game/'prizes.csv'),'--state',str(prize_report)],check=True,timeout=20)
+    prizes=dict(line.split('=',1) for line in prize_report.read_text().splitlines())
+    assert prizes['valid']=='1' and int(prizes['count'])>=4
+    assert len({prizes[f'prize{i}'].rsplit('|',1)[0] for i in range(4)})==4
     print('PASS: exact extracted package, all manifest hashes, fresh champions, full CSV, native Windows startup, top-row first player and shuffled name rows.',flush=True)
     (output/'PACKAGE_REPORT.json').write_text(json.dumps({'passed':True,'version':manifest['version'],
         'files':len(expected)+1,'player':result['player'],'name_rows':result['name_rows']},indent=2)+'\n')

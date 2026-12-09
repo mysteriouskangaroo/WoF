@@ -27,9 +27,10 @@ foreach ($name in @('PUZZLES.CSV','girl.dat','wheels.dat','values.dat','champs.d
     Copy-Item -LiteralPath (Join-Path $GameRoot $name) -Destination (Join-Path $payload $name)
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'puzzles-gamers.csv') -Destination $payload
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'prizes.csv') -Destination $payload
 # CLIST: 16-bit record count followed by ten 16-byte records. Never ship personal champions.
 [IO.File]::WriteAllBytes((Join-Path $payload 'clist.dat'), (New-Object byte[] 162))
-foreach ($name in @('Play.bat','INSTALL.txt','CSV Instructions.txt','CREDITS.txt','VERSION')) {
+foreach ($name in @('Play.bat','INSTALL.txt','CSV Instructions.txt','Prize Instructions.txt','CREDITS.txt','VERSION')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $payload
 }
 $files = @(Get-ChildItem -LiteralPath $payload -File | Sort-Object Name | ForEach-Object {

@@ -20,16 +20,19 @@ $exe = Join-Path $PSScriptRoot 'native\build\wof.exe'
 if ($Install) {
     $backup = Join-Path $PSScriptRoot ('local\install-backups\backup-before-windows-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
     New-Item -ItemType Directory -Path $backup -Force | Out-Null
-    foreach ($name in @('wof.exe', 'Play.bat', 'README.md', 'CSV Instructions.txt', 'INSTALL.txt', 'CREDITS.txt', 'VERSION')) {
+    foreach ($name in @('wof.exe', 'Play.bat', 'README.md', 'CSV Instructions.txt', 'Prize Instructions.txt', 'INSTALL.txt', 'CREDITS.txt', 'VERSION')) {
         $destination = Join-Path $GameRoot $name
         if (Test-Path -LiteralPath $destination) { Copy-Item -LiteralPath $destination -Destination (Join-Path $backup $name) }
     }
     Copy-Item -LiteralPath $exe -Destination (Join-Path $GameRoot 'wof.exe')
-    foreach ($name in @('Play.bat', 'CSV Instructions.txt', 'INSTALL.txt', 'CREDITS.txt', 'VERSION')) {
+    foreach ($name in @('Play.bat', 'CSV Instructions.txt', 'Prize Instructions.txt', 'INSTALL.txt', 'CREDITS.txt', 'VERSION')) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination (Join-Path $GameRoot $name)
     }
     if (-not (Test-Path -LiteralPath (Join-Path $GameRoot 'puzzles-gamers.csv'))) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'puzzles-gamers.csv') -Destination $GameRoot
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $GameRoot 'prizes.csv'))) {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'prizes.csv') -Destination $GameRoot
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'INSTALL.txt') -Destination (Join-Path $GameRoot 'README.txt')
     Write-Output "Installed validated Windows game and launcher in $GameRoot; previous files preserved in $backup"

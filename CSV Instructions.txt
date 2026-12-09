@@ -1,7 +1,10 @@
 The game reads CSV files directly. At each new game, a DOS-style prompt shows
-PUZZLES.CSV and its playable count. F1 keeps it; F2 opens the Windows picker.
+the last accepted CSV and its playable count (PUZZLES.CSV on first use). F1 keeps it; F2 opens the Windows picker.
 Use Browse to choose another CSV, Validate to check it, and Use this file to
 return to the game prompt. Press F1 to continue. Cancel keeps the current file.
+Accepted choices are remembered in wof-settings.ini beside wof.exe across
+games and restarts. Missing/invalid saved files stay in the prompt for retry
+or replacement; they do not silently switch collections.
 Use default restores PUZZLES.CSV in the picker. The included puzzles-gamers.csv
 is optional. No puzzle rebuild, conversion or file replacement is needed.
 

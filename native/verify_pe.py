@@ -8,7 +8,7 @@ import struct
 # Explicitly bounded to APIs available on the compatibility target. Dynamic
 # system msvcrt.dll math entry points are documented in NATIVE_DESIGN.md.
 APIS={
- 'KERNEL32.DLL':set('GetCurrentProcessId GetFileSize FlushFileBuffers SetEndOfFile CreateDirectoryA LocalFree GetProcessHeap Sleep ExitProcess GetLocalTime GetModuleFileNameA HeapFree GetProcAddress LoadLibraryA lstrcmpA lstrcpyA lstrcatA HeapAlloc GetLastError CloseHandle WriteFile SetFilePointer GetCommandLineA ReadFile GetFileAttributesExA CreateFileA GetModuleHandleA CreateFileW GetFullPathNameW GetLongPathNameW LCMapStringW MultiByteToWideChar WideCharToMultiByte GetCommandLineW GetCurrentDirectoryW SetCurrentDirectoryW GetFullPathNameA'.split()),
+ 'KERNEL32.DLL':set('GetCurrentProcessId GetFileSize FlushFileBuffers SetEndOfFile CreateDirectoryA LocalFree GetProcessHeap Sleep ExitProcess GetLocalTime GetModuleFileNameA HeapFree GetProcAddress LoadLibraryA lstrcmpA lstrcpyA lstrcatA HeapAlloc GetLastError CloseHandle WriteFile SetFilePointer GetCommandLineA ReadFile GetFileAttributesExA CreateFileA GetModuleHandleA CreateFileW GetFullPathNameW GetLongPathNameW LCMapStringW MultiByteToWideChar WideCharToMultiByte GetCommandLineW GetCurrentDirectoryW SetCurrentDirectoryW GetFullPathNameA MoveFileExW DeleteFileW GetFileAttributesA'.split()),
  'COMDLG32.DLL':set('GetOpenFileNameW CommDlgExtendedError'.split()),
  'SHELL32.DLL':{'SHGetFolderPathA'},
  'ADVAPI32.DLL':{'ConvertStringSecurityDescriptorToSecurityDescriptorA','CryptAcquireContextW','CryptCreateHash','CryptHashData','CryptGetHashParam','CryptDestroyHash','CryptReleaseContext'},

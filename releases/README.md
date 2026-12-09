@@ -1,12 +1,12 @@
 # Player download
 
-[**Download WoF 1.1.1 for Windows**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.1.1-Windows.zip)
+[**Download WoF 1.2.0 for Windows**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.2.0-Windows.zip)
 
-Version 1.1.1 shows a DOS-style puzzle-file prompt first: F1 keeps the displayed CSV, and F2 opens the browser only when requested. Separate shared history and optional BR labels remain supported.
+Version 1.2.0 remembers the accepted puzzle CSV across restarts and adds an editable bonus-prize catalog with 1,000 fictional 1980s-style prizes. Four distinct prizes are offered, and winning awards the selected value. The DOS-style keep/change prompt and optional BR labels remain supported.
 
 Extract the entire ZIP into a writable folder and run `WheelOfFortune/wof.exe` or `Play.bat`. The ZIP includes the Windows game, artwork, default and arcade CSV collections, and player instructions. No developer tools or DOSBox are needed. Do not use GitHub's source-code ZIP as the player download.
 
-The download starts with an empty champion list and includes no seen-puzzle history. For upgrades, preserve your `clist.dat` and any customized `PUZZLES.CSV`; shared history remains in Common AppData. See `INSTALL.txt` inside the ZIP.
+The download starts with an empty champion list and includes no seen-puzzle history. For upgrades, preserve your `clist.dat` and your `wof-settings.ini`, customized `prizes.csv`, and any customized puzzle CSV; shared history remains in Common AppData. See `INSTALL.txt` inside the ZIP.
 
 Windows XP SP3, 7, 8, 10 and 11 are compatibility targets. Runtime testing has been performed on Windows 11 only.
 

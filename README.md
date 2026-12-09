@@ -4,18 +4,19 @@ A standalone Windows engine for the 1987 ShareData Wheel of Fortune game, preser
 
 ## Download and play
 
-[**Download the complete Windows game (ZIP)**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.1.1-Windows.zip)
+[**Download the complete Windows game (ZIP)**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.2.0-Windows.zip)
 
 Extract the ZIP into a writable folder and run `WheelOfFortune/wof.exe`. Everything needed to play is bundled; no DOSBox or developer tools are required. See [release downloads and upgrade instructions](releases/README.md).
 
 This repository contains the development source. Loose original game files, private imports and build outputs stay private. The default `PUZZLES.CSV` and optional `puzzles-gamers.csv` collections are tracked in this repository; the player ZIP under `releases/` bundles the runtime assets and both collections, with a fresh champion list and no shared puzzle history.
 
-- Show the loaded CSV in the game's bitmap font before each new game: F1 keeps it, F2 opens the CSV browser. Start at `PUZZLES.CSV` and share separate seen history for each file.
+- Show the loaded CSV in the game's bitmap font before each new game: F1 keeps it, F2 opens the CSV browser. Start at `PUZZLES.CSV` on first use, remember the last selection across restarts, and share separate seen history for each file.
 - Read up to 100,000 playable puzzles directly from an editable CSV.
 - Accept custom categories, with display limits that protect the original screen layout.
 - Show the puzzle's decade in the top-right corner when its optional DATE field can be parsed; leave it blank otherwise.
 - Share seen-answer history across players and Windows accounts on the same computer.
 - Reserve BR puzzles for bonus rounds, fall back to regular puzzles when needed, and automatically start another history cycle after all answers have been used.
+- Draw four distinct bonus prizes from the constant editable `prizes.csv`, show names and values in the DOS font, and award the selected value when won. The seed includes 1,000 fictional 1980s-style prizes valued from $5,000 to $15,000.
 - Give RSTLNE in the bonus round, followed by three other consonants and one other vowel. From the start of Vanna's free-letter reveal, large panels show the given letters on the left and your choices on the right; used letters disappear from the alphabet. Choose consonants within 30 seconds and the vowel within 10 seconds; at the deadline the game keeps your choices and randomly fills any empty slots.
 - Shuffle the vertical order of the player names for each new game, including returning champions. Names, scores and turn highlighting move together. The top row starts round 1, the middle row starts round 2, and the bottom row starts round 3; subsequent turns follow the displayed row order.
 - Choose human spin strength with a double-speed oscillating bar and F1; the puzzle is covered while choosing. The minimum human strength is unchanged and the maximum travels about 20% farther. Computer players retain random spins. The wheel animation runs about 25% faster for human and computer spins.
@@ -25,7 +26,7 @@ This repository contains the development source. Loose original game files, priv
 
 ## Play and edit puzzles
 
-`PUZZLES.CSV` is the original default collection restored from the 1.0.2 release. At the start of each new game, including returning champions, an in-game prompt shows this filename and the playable puzzle count in the DOS-style bitmap font. Press **F1** (or Enter) to keep it and continue, **F2** to change the puzzle file, or Escape to exit. No Windows dialog opens unless you choose F2.
+`PUZZLES.CSV` is the original default collection restored from the 1.0.2 release. At the start of each new game, including returning champions, an in-game prompt shows the last selected filename and the playable puzzle count in the DOS-style bitmap font. Press **F1** (or Enter) to keep it and continue, **F2** to change the puzzle file, or Escape to exit. No Windows dialog opens unless you choose F2. On first use it starts with `PUZZLES.CSV`. Accepting a file saves its path in `wof-settings.ini` beside the game, including Unicode paths. Later games and restarts reuse it. If the saved CSV is missing or invalid, the DOS prompt shows the problem and lets you retry or choose another file. Cancel and validation alone keep the previous preference.
 
 After F2, use **Browse...** to navigate folders and select another CSV, **Validate** to check it, then **Use this file** to return to the game prompt with the new filename and count. Press F1 to continue. **Cancel** returns to the prompt with the current file. **Use default** restores the default path in the picker. Invalid files cannot start a game; they can be replaced through F2 or repaired and retried with F1. Browsing, validating and cancelling do not mark puzzles seen.
 
@@ -60,11 +61,25 @@ Optional validation lists rejected puzzles and category labels:
 python .\upgrade\check_puzzles.py 'C:\games\Wheel_Of_Fortune\PUZZLES.CSV' --reports .\native\build\csv-reports
 ```
 
+## Editable bonus prizes
+
+`prizes.csv` always comes from the playing folder beside `wof.exe`, independently of the selected puzzle CSV. Edit and save it before the bonus round; there is no rebuild. Each bonus offer draws four distinct names from the entire catalog, with random display positions. Use the original Up/Down keys and Enter to choose. The selected prize and its listed value appear on the result screen, and a win adds that exact value to the contestant's total. Prize offers can repeat in later games; seen-puzzle history does not track prizes.
+
+```csv
+PRIZE,VALUE
+1985 TOYOTA CELICA,12500
+NES WITH R.O.B. GAME ROOM,6500
+1000 LBS OF JELLY BEANS,7500
+TAHITI FIRST CLASS TRIP,14500
+```
+
+Use 4 to 10,000 distinct names, each up to 48 printable ASCII characters, and whole-dollar values from 1 to 999999. `NAME` also works as the prize-name header. Normal CSV quoting is supported. Duplicate normalized names and malformed rows stop loading with an error; names wrap within the four prize cards. The bundled 1,000-prize seed stays between $5,000 and $15,000. It is an original, fictional catalog inspired by 1980s game-show prizes, not a historical retail-price database. See [Prize Instructions.txt](Prize%20Instructions.txt) and [catalog inspiration and reproduction](docs/PRIZE_CATALOG.md). Older installations without the file use the original four prizes until a catalog is installed.
+
 ## Shared puzzle history
 
 All players and Windows accounts on one computer share history for the selected collection. The default `PUZZLES.CSV` keeps its existing **Common AppData\WoF\PUZZLES.HST**, normally `C:\ProgramData\WoF\PUZZLES.HST` on Windows 7 through 11 (the All Users application-data folder on XP). Your existing default history is preserved.
 
-Other CSV files use `PUZZLES-<file-path-id>.HST` in the same shared directory. The identifier is a SHA-1 of the normalized absolute file path, with case, relative paths and short Windows names normalized. Reopening the same path across players retains its history; editing or reordering that file retains it too. A different path, including a renamed or moved file, has separate history even if its answers match another collection. The chooser starts at the default each new game rather than remembering the last selection. Player names do not divide history. The CSV is opened read-only and never receives seen flags.
+Other CSV files use `PUZZLES-<file-path-id>.HST` in the same shared directory. The identifier is a SHA-1 of the normalized absolute file path, with case, relative paths and short Windows names normalized. Reopening the same path across players retains its history; editing or reordering that file retains it too. A different path, including a renamed or moved file, has separate history even if its answers match another collection. The chooser remembers the last accepted file for this installation in `wof-settings.ini`; selecting Use default and accepting it restores `PUZZLES.CSV`. Player names do not divide history. The CSV is opened read-only and never receives seen flags.
 
 A round randomly selects an unseen eligible CSV row and saves its normalized answer when that round is assigned. It does not reserve or mark the other three rounds in advance. Exiting during a round keeps that answer marked seen. A crash immediately after assignment can also leave that answer recorded before its screen appears.
 
@@ -94,7 +109,7 @@ python -m pip install -r .\upgrade\requirements-test.txt
 .\Build.ps1 -GameRoot 'C:\games\Wheel_Of_Fortune' -Nasm 'C:\tools\nasm.exe'
 ```
 
-This rebuilds the patched game image from the original and assembly source, embeds it into the Windows host, audits the executable, then runs the native CPU, CSV, history and gameplay checks. The output is `native/build/wof.exe`. Add `-Install` to install the validated executable and Windows launcher beside the game data, preserving previous launcher/executable/documentation files in `local/install-backups/`. The CSV, graphics and shared history are preserved.
+This rebuilds the patched game image from the original and assembly source, embeds it into the Windows host, audits the executable, then runs the native CPU, CSV, history and gameplay checks. The output is `native/build/wof.exe`. Add `-Install` to install the validated executable and Windows launcher beside the game data, preserving previous launcher/executable/documentation files in `local/install-backups/`. The CSV, graphics, saved puzzle-file preference and shared history are preserved; `prizes.csv` is installed only when absent.
 
 NASM is also discovered at `local/tools/nasm.exe`, then at the old `GameRoot\upgrade\nasm.exe` location. Pass `-VcVars 'C:\path\VC\Auxiliary\Build\vcvars32.bat'` if Visual Studio discovery through `vswhere.exe` is unavailable.
 
@@ -140,6 +155,6 @@ Set the semantic version in `VERSION`, then create a player download:
 # Add -Install to update this local playing installation after validation.
 ```
 
-`Release.ps1` rebuilds and runs all source/native checks, stages only the runtime files, creates an empty `clist.dat`, writes a file manifest, compresses one `WheelOfFortune` folder and tests the exact extracted ZIP before replacing the release artifact. It includes the current default CSV unchanged and the optional arcade CSV. No personal champions, machine-wide history, logs, developer dependencies, original DOS `menu.exe` or backup folders enter the download. Existing ZIPs remain recoverable in private staging when rebuilding the same version.
+`Release.ps1` rebuilds and runs all source/native checks, stages only the runtime files, creates an empty `clist.dat`, writes a file manifest, compresses one `WheelOfFortune` folder and tests the exact extracted ZIP before replacing the release artifact. It includes the current default CSV unchanged, the optional arcade CSV and the tracked prize catalog. No personal champions, machine-wide history, logs, developer dependencies, original DOS `menu.exe` or backup folders enter the download. Existing ZIPs remain recoverable in private staging when rebuilding the same version.
 
 The installed playing folder uses `INSTALL.txt`/`README.txt`; this README and build documentation live in the development repository. Old DOS launchers and tools from the local installation are archived under `local/legacy-installation/`. Earlier recoverable backups remain under the playing folder's `dev/` directory. The original executable needed for repeatable builds is retained privately under `local/original-game/`.
