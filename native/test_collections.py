@@ -200,6 +200,29 @@ def preference_checks(exe, assets, other, root):
         remember(assets/'PUZZLES.CSV',expected=1)
         assert settings.is_dir() and not list(assets.glob('wof-settings.ini.*.tmp'))
     finally:settings.rmdir();settings.write_bytes(original)
+    # A reader denying delete sharing must not turn a brief lock into a failed save.
+    import ctypes
+    import time
+    kernel=ctypes.WinDLL('kernel32',use_last_error=True)
+    kernel.CreateFileW.argtypes=[ctypes.c_wchar_p,ctypes.c_uint32,ctypes.c_uint32,ctypes.c_void_p,
+                                ctypes.c_uint32,ctypes.c_uint32,ctypes.c_void_p]
+    kernel.CreateFileW.restype=ctypes.c_void_p
+    kernel.CloseHandle.argtypes=[ctypes.c_void_p]
+    locked=kernel.CreateFileW(str(settings),0x80000000,1,None,3,0,None)
+    assert locked not in [None,ctypes.c_void_p(-1).value],ctypes.get_last_error()
+    try:
+        report=folder/'brief-lock.txt'
+        proc=subprocess.Popen([str(exe),'--collection-probe','--no-history','--remember-collection',
+                               '--game',str(assets),'--puzzles',str(assets/'PUZZLES.CSV'),'--state',str(report)])
+        deadline=time.monotonic()+5
+        while not list(assets.glob('wof-settings.ini.*.tmp')) and proc.poll() is None and time.monotonic()<deadline:
+            time.sleep(.01)
+        assert proc.poll() is None,'Save did not wait for the temporary lock'
+        time.sleep(.15)
+    finally:kernel.CloseHandle(locked)
+    assert proc.wait(timeout=10)==0
+    assert Path(reopen()['file'])==assets/'PUZZLES.CSV'
+    assert not list(assets.glob('wof-settings.ini.*.tmp'))
     # Concurrent saves produce one complete, valid last-selected path.
     import concurrent.futures
     def save(index):
@@ -215,7 +238,7 @@ def preference_checks(exe, assets, other, root):
     assert Path(reopen()['file'])==assets/'PUZZLES.CSV'
     remember(other);remember(assets/'PUZZLES.CSV')
     assert Path(reopen()['file'])==assets/'PUZZLES.CSV'
-    print('PASS: saved CSV survives separate processes, Unicode paths, cancellation, missing files, failed writes and concurrent saves; default selection persists.',flush=True)
+    print('PASS: saved CSV survives separate processes, Unicode paths, cancellation, missing files, failed writes, temporary locks and concurrent saves; default selection persists.',flush=True)
 
 
 if __name__=='__main__':

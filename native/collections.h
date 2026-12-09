@@ -214,9 +214,24 @@ static bool saveCollectionPreference(const WCHAR *path) {
     bool ok =
         WriteFile(file, text, bytes, &written, 0) && written == bytes && FlushFileBuffers(file);
     CloseHandle(file);
-    if (ok)
-        ok = MoveFileExW(temporary, filename, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) !=
-             0;
+    if (ok) {
+        // Another game's atomic replacement (or a short-lived external reader)
+        // may temporarily deny renaming the destination. Keep our complete temp
+        // file and retry, without deleting or truncating the previous settings.
+        U32 begun = timeGetTime();
+        for (;;) {
+            ok = MoveFileExW(temporary, filename,
+                             MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+            if (ok)
+                break;
+            DWORD error = GetLastError();
+            if ((error != ERROR_SHARING_VIOLATION && error != ERROR_LOCK_VIOLATION &&
+                 error != ERROR_ACCESS_DENIED) ||
+                timeGetTime() - begun >= 2000)
+                break;
+            Sleep(10);
+        }
+    }
     if (!ok)
         DeleteFileW(temporary);
     return ok;
