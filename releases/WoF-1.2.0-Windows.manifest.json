@@ -1,0 +1,83 @@
+﻿{
+    "version":  "1.2.0",
+    "source_commit":  "7ddb3deee48a974751e77b139afeb759a71c4393",
+    "source_dirty":  false,
+    "created_utc":  "2026-12-09T03:12:51.6341492Z",
+    "files":  [
+                  {
+                      "name":  "champs.dat",
+                      "bytes":  2688,
+                      "sha256":  "f8e67cc8ba2b7307d49ef033c8361b12d9eb046567d34aa1af1f5c95887b27e2"
+                  },
+                  {
+                      "name":  "clist.dat",
+                      "bytes":  162,
+                      "sha256":  "7b3bae54e7a2931a1957c1ca23189cdf913f567e92af15089f033b99e33351f1"
+                  },
+                  {
+                      "name":  "CREDITS.txt",
+                      "bytes":  641,
+                      "sha256":  "efcdc7a82f5c136ed8f6c33b767a72ec257acce811137e109d0b4d837e8dce7d"
+                  },
+                  {
+                      "name":  "CSV Instructions.txt",
+                      "bytes":  4352,
+                      "sha256":  "859b0b6828ec66fc175ec1722738f109267e9646b5c1a43bcd4e238f450cdca6"
+                  },
+                  {
+                      "name":  "girl.dat",
+                      "bytes":  14112,
+                      "sha256":  "28a4f0a05114f6961205680867118c4bdf30ce1ac70b0d867a990385bca7747b"
+                  },
+                  {
+                      "name":  "INSTALL.txt",
+                      "bytes":  2638,
+                      "sha256":  "c2e88e24bfae1e9e2f022fef0496e3043552fd9a837990f12a21f3331968b1e0"
+                  },
+                  {
+                      "name":  "Play.bat",
+                      "bytes":  165,
+                      "sha256":  "7fe48fa2468ec4e128a802774dd33665f84d78e22d131717024b5625d65eb689"
+                  },
+                  {
+                      "name":  "Prize Instructions.txt",
+                      "bytes":  1850,
+                      "sha256":  "e9919d09476ea4b5e3e8ee34256507eb7ecdcf29f3fa97f030422b302e25cf7c"
+                  },
+                  {
+                      "name":  "prizes.csv",
+                      "bytes":  45003,
+                      "sha256":  "878ae0772c7effb04c43e4d7e315ee894b67836ad66270b44885bbceedd0721c"
+                  },
+                  {
+                      "name":  "PUZZLES.CSV",
+                      "bytes":  1068377,
+                      "sha256":  "aa36a274d8f2501584e79da9a10a3ae672c71e519695b01ddac840660faa8420"
+                  },
+                  {
+                      "name":  "puzzles-gamers.csv",
+                      "bytes":  28069,
+                      "sha256":  "cb304aaaed5bb6b7a20dbec5a6960573f582dfddf002f8e5c819673b35079376"
+                  },
+                  {
+                      "name":  "values.dat",
+                      "bytes":  27360,
+                      "sha256":  "25531eb31402cc622f14e7a8aaad2d01727a7129e05d9d5adc2842229736069f"
+                  },
+                  {
+                      "name":  "VERSION",
+                      "bytes":  7,
+                      "sha256":  "a64708b010e2bcf628154ddc205ed49688a6347ef93a66a42492430f63f021b1"
+                  },
+                  {
+                      "name":  "wheels.dat",
+                      "bytes":  187200,
+                      "sha256":  "888b935ba70db44b00532abbeda7d25b4079a3a881300faf70285bde6444cba8"
+                  },
+                  {
+                      "name":  "wof.exe",
+                      "bytes":  300032,
+                      "sha256":  "847e81eb734211b92d3b085f6e4efa36e778e21e347098e43aa2ab154a5d120e"
+                  }
+              ]
+}
