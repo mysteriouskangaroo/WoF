@@ -11,11 +11,13 @@ NES WITH R.O.B. GAME ROOM,6500
 1000 LBS OF JELLY BEANS,7500
 TAHITI FIRST CLASS TRIP,14500
 
-Include 4 to 10,000 unique prize names. Names allow up to 48 printable ASCII
-characters. Save as ASCII or UTF-8, with normal CSV quoting. Text is shown in
-uppercase and wraps within the prize cards. Duplicate names are rejected
-after case/whitespace normalization. Values must be whole-dollar integers
-from 1 to 999999, without dollar signs, commas or cents.
+Include at least four distinct prize names. There is no imposed row count or
+file-size limit. Names allow up to 48 printable ASCII characters. Save as
+ASCII or UTF-8, with normal CSV quoting. Text is shown in uppercase and
+wraps within the prize cards. Repeated names count as one offer after
+case/whitespace normalization; the first value for that name wins. Values
+must be whole-dollar integers from 1 to 999999, without dollar signs, commas
+or cents.
 
 Four distinct prizes are drawn randomly for each bonus offer. Up/Down moves
 the highlight; Enter confirms. Winning adds the selected prize's exact value
@@ -23,9 +25,11 @@ to your total. Losing adds nothing. The result shows its name and value.
 Prizes may be offered again in later games; no prize-history file is kept.
 
 The bundled seed contains 1,000 fictional 1980s-inspired prizes valued from
-$5,000 to $15,000, including cars, computers, arcade machines, electronics,
-trips, furniture, outdoor gear, toys and ridiculous quantities of candy.
-These are game values, not documented historical retail prices.
+$5,000 to $15,000, including absurd decor, analog gadgets, arcade rooms,
+themed holidays, questionable household staff and edible monuments. Only ten
+are cars; there are no classroom packages or flavor-by-flavor bulk/lifetime-
+supply pairs. These are game values, not documented historical retail
+prices.
 
 A missing prizes.csv uses the original four prizes for older installations.
 An existing but invalid catalog reports an error instead of ignoring edits.

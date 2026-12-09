@@ -4,8 +4,9 @@ struct Prize {
     char name[49];
     U32 value;
 };
-static Prize prizeChoices[4], prizeRows[10000];
-static U32 prizeBuckets[32768], prizeCount, prizeSeed;
+static Prize prizeChoices[4];
+static U64 prizeCount;
+static U32 prizeSeed;
 static bool fixedPrizeSeed, prizesLoaded, prizeMenuActive, prizeResultActive;
 static U32 prizeCursor, prizeSelected;
 static bool prizeAnswerInjected, prizeWasWon;
@@ -27,19 +28,74 @@ static bool prizeValue(const char *text, U32 *value) {
     }
     return *value >= 1 && *value <= 999999;
 }
+// Diagnostic row count has no 32-bit wrap; avoid a CRT 64-bit division helper.
+static void prizeCountText(char text[24]) {
+    U64 value = prizeCount;
+    char reverse[24];
+    unsigned n = 0;
+    do {
+        U32 high = (U32)(value >> 32), low = (U32)value;
+        U32 remainder = high % 10, quotient = 0;
+        for (int bit = 31; bit >= 0; bit--) {
+            remainder = remainder * 2 + ((low >> bit) & 1);
+            quotient <<= 1;
+            if (remainder >= 10) {
+                remainder -= 10;
+                quotient |= 1;
+            }
+        }
+        reverse[n++] = (char)('0' + remainder);
+        value = ((U64)(high / 10) << 32) | quotient;
+    } while (value);
+    unsigned at = 0;
+    while (n)
+        text[at++] = reverse[--n];
+    text[at] = 0;
+}
+// A seeded name priority lets us retain only four records. Repeated names
+// receive the same priority, so they cannot bias the draw or occupy two cards.
+// The cutoff only decreases: once discarded, that name cannot qualify later.
+static bool prizePriority(HCRYPTPROV provider, U32 seed, const char *name, U8 out[20]) {
+    HCRYPTHASH hash = 0;
+    DWORD size = 20;
+    bool ok = CryptCreateHash(provider, CALG_SHA1, 0, 0, &hash) &&
+              CryptHashData(hash, (BYTE *)&seed, sizeof(seed), 0) &&
+              CryptHashData(hash, (const BYTE *)name, length(name), 0) &&
+              CryptGetHashParam(hash, HP_HASHVAL, out, &size, 0) && size == 20;
+    if (hash)
+        CryptDestroyHash(hash);
+    return ok;
+}
+static int comparePrizePriority(const U8 left[20], const char *leftName, const U8 right[20],
+                                const char *rightName) {
+    for (unsigned i = 0; i < 20; i++) {
+        if (left[i] != right[i])
+            return left[i] < right[i] ? -1 : 1;
+    }
+    return lstrcmpA(leftName, rightName); // Deterministic even for a hash collision.
+}
 static bool loadPrizes(const char *path, U32 seed) {
     static CsvReader reader;
     zero(&reader, sizeof(reader));
     reader.held = -2;
     reader.file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING,
                               FILE_ATTRIBUTE_NORMAL, 0);
-    prizeError = "PRIZES.CSV needs PRIZE (or NAME),VALUE, 4..10,000 unique names of at most 48 "
-                 "ASCII characters, and whole-dollar values 1..999999.";
+    prizeError =
+        "PRIZES.CSV needs PRIZE (or NAME),VALUE, at least four distinct names of at most 48 "
+        "ASCII characters, and whole-dollar values 1..999999.";
     if (reader.file == INVALID_HANDLE_VALUE)
         return false;
-    zero(prizeBuckets, sizeof(prizeBuckets));
+    HCRYPTPROV provider = 0;
+    if (!CryptAcquireContextW(&provider, 0, 0, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT)) {
+        CloseHandle(reader.file);
+        prizeError = "Windows could not initialize the prize draw.";
+        return false;
+    }
     Prize sample[4];
-    U32 count = 0, random = seed ^ 0x50525a31;
+    U8 priorities[4][20];
+    U64 count = 0;
+    unsigned filled = 0;
+    U32 random = seed ^ 0x50525a31;
     bool header = false, ok = true;
     int nameColumn = -1, valueColumn = -1, delimiter = 2;
     int first = reader.get();
@@ -101,37 +157,55 @@ static bool loadPrizes(const char *path, U32 seed) {
         }
         Prize record;
         zero(&record, sizeof(record));
-        if (!name[0] || length(name) > 48 || !prizeValue(value, &record.value) || count == 10000) {
+        if (!name[0] || length(name) > 48 || !prizeValue(value, &record.value)) {
             ok = false;
             break;
         }
-        U32 hash = 2166136261u;
-        for (unsigned i = 0; name[i]; i++)
-            hash = (hash ^ (U8)name[i]) * 16777619u;
-        hash &= 32767;
-        while (prizeBuckets[hash] && lstrcmpA(prizeRows[prizeBuckets[hash] - 1].name, name))
-            hash = (hash + 1) & 32767;
-        if (prizeBuckets[hash]) {
+        count++;
+        bool repeated = false;
+        for (unsigned i = 0; i < filled; i++)
+            repeated |= lstrcmpA(sample[i].name, name) == 0;
+        if (repeated)
+            continue; // First value for a normalized name wins.
+        U8 priority[20];
+        if (!prizePriority(provider, seed, name, priority)) {
             ok = false;
-            prizeError =
-                "PRIZES.CSV contains a repeated prize name. Give each prize a unique name.";
+            prizeError = "Windows could not complete the prize draw.";
             break;
         }
+        unsigned slot = filled;
+        if (filled == 4) {
+            slot = 0;
+            for (unsigned i = 1; i < 4; i++)
+                if (comparePrizePriority(priorities[i], sample[i].name, priorities[slot],
+                                         sample[slot].name) > 0)
+                    slot = i;
+            if (comparePrizePriority(priority, name, priorities[slot], sample[slot].name) >= 0)
+                continue;
+        } else
+            filled++;
         lstrcpyA(record.name, name);
-        prizeRows[count] = record;
-        prizeBuckets[hash] = count + 1;
-        U32 slot = count++;
-        if (count > 4) {
-            random = random * 1664525u + 1013904223u;
-            slot = random % count;
-        }
-        if (slot < 4)
-            sample[slot] = record;
+        sample[slot] = record;
+        copy(priorities[slot], priority, sizeof(priority));
     }
+    CryptReleaseContext(provider, 0);
     CloseHandle(reader.file);
-    if (!ok || !header || count < 4)
+    if (!ok || reader.error || !header || filled < 4)
         return false;
-    // Shuffle the reservoir so even a four-row file has random display positions.
+    // Sort by priority first so CSV order cannot affect the displayed draw.
+    for (unsigned i = 0; i < 4; i++)
+        for (unsigned j = i + 1; j < 4; j++)
+            if (comparePrizePriority(priorities[i], sample[i].name, priorities[j], sample[j].name) >
+                0) {
+                Prize swap = sample[i];
+                sample[i] = sample[j];
+                sample[j] = swap;
+                U8 priority[20];
+                copy(priority, priorities[i], 20);
+                copy(priorities[i], priorities[j], 20);
+                copy(priorities[j], priority, 20);
+            }
+    // Shuffle the four priorities for random display positions.
     for (unsigned i = 3; i; i--) {
         random = random * 1664525u + 1013904223u;
         U32 j = random % (i + 1);

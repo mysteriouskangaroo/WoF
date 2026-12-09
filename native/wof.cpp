@@ -1894,12 +1894,13 @@ static void saveState() {
     lstrcatA(text, historyPath);
     lstrcatA(text, "\r\n");
     if (prizesLoaded) {
-        char prize[256];
+        char prize[256], count[24];
+        prizeCountText(count);
         wsprintfA(prize,
-                  "prize_selected=%u\r\nprize_name=%s\r\nprize_value=%u\r\nprize_count=%u\r\nprize_"
+                  "prize_selected=%u\r\nprize_name=%s\r\nprize_value=%u\r\nprize_count=%s\r\nprize_"
                   "won=%u\r\nprize_total=%u\r\n",
                   prizeSelected, prizeChoices[prizeSelected].name,
-                  prizeChoices[prizeSelected].value, prizeCount, prizeWasWon ? 1 : 0,
+                  prizeChoices[prizeSelected].value, count, prizeWasWon ? 1 : 0,
                   readm(0x2ef30 + 0x28b0 + (readm(0x2ef30 + 0x7bae, 2) % 3) * 4, 4));
         lstrcatA(text, prize);
     }
@@ -2236,7 +2237,9 @@ extern "C" void WINAPI WinMainCRTStartup() {
     if (prizeProbePath[0]) {
         bool ok = loadPrizes(prizeProbePath, fixedPrizeSeed ? prizeSeed : 1987);
         static char report[2048];
-        wsprintfA(report, "valid=%u\ncount=%u\n", ok ? 1 : 0, prizeCount);
+        char count[24];
+        prizeCountText(count);
+        wsprintfA(report, "valid=%u\ncount=%s\n", ok ? 1 : 0, count);
         for (unsigned i = 0; ok && i < 4; i++)
             wsprintfA(report + length(report), "prize%u=%s|%u\n", i, prizeChoices[i].name,
                       prizeChoices[i].value);

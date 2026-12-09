@@ -4,6 +4,8 @@ import argparse
 import concurrent.futures
 import csv
 import io
+import hashlib
+import struct
 import shutil
 import subprocess
 from run_smoke import SETUP, write_rgb_png
@@ -19,9 +21,14 @@ def run(exe,game,out):
     root=Path(tempfile.mkdtemp(prefix='prizes-',dir=out))
     rows=list(csv.DictReader((Path(__file__).parent.parent/'prizes.csv').open(encoding='utf-8')))
     assert len(rows)==len({r['PRIZE'].upper() for r in rows})==1000
+    import sys
+    sys.path.insert(0,str(Path(__file__).parent.parent/'tools'))
+    from seed_prizes import catalog
+    assert [(r['PRIZE'],int(r['VALUE'])) for r in rows]==catalog()
+    assert not any('CLASSROOM' in r['PRIZE'] for r in rows)
     assert min(int(r['VALUE']) for r in rows)==5000 and max(int(r['VALUE']) for r in rows)==15000
     sequence=0
-    def probe(content,expected=0,seed=1987):
+    def probe(content,expected=0,seed=1987,count=None):
         nonlocal sequence
         sequence+=1
         source=root/f'input-{sequence}.csv';report=root/f'report-{sequence}.txt';image=root/f'image-{sequence}.bin'
@@ -31,6 +38,7 @@ def run(exe,game,out):
         state=dict(line.split('=',1) for line in report.read_text().splitlines())
         assert result.returncode==expected,(result.returncode,state)
         if expected:return state,None
+        if count is not None:assert int(state['count'])==count,state
         prizes=[state[f'prize{i}'].rsplit('|',1) for i in range(4)]
         assert len({p[0] for p in prizes})==4
         assert source.read_bytes()==content
@@ -47,11 +55,30 @@ def run(exe,game,out):
     probe(b'\xef\xbb\xbf'+data([(f'PRIZE, {n}',5000+n) for n in range(4)]))
     invalid=[b'WRONG,HEADER\nX,5\n',data([]),data(fixture[:3]),b'PRIZE,VALUE\n"OPEN,5\n',
              data([('DUPLICATE',5000)]*4),data([('x'*49,5000)]+fixture),data([('BAD',0)]+fixture),
-             data([('BAD',-1)]+fixture),data([('BAD','5000.25')]+fixture),data([('BAD','1000000')]+fixture),
-             data([(f'OVERFLOW {n}',5000) for n in range(10001)])]
+             data([('BAD',-1)]+fixture),data([('BAD','5000.25')]+fixture),data([('BAD','1000000')]+fixture)]
     for content in invalid:probe(content,expected=1)
-    probe(data([(f'CAPACITY {n}',1 if n%2 else 999999) for n in range(10000)]))
-    print('PASS: 1000 distinct seed prizes, $5000-$15000; quoted/BOM CSV, four unique samples, 32 seeds, limits, duplicates and malformed inputs.',flush=True)
+    # Streaming draw: no row/byte cap and no array proportional to file size.
+    capacity=[(f'CAPACITY {n}',1 if n%2 else 999999) for n in range(250001)]
+    expected=sorted(capacity,key=lambda row:hashlib.sha1(struct.pack('<I',1987)+row[0].encode()).digest())[:4]
+    chosen,_=probe(data(capacity),count=250001)
+    assert {(n,int(v)) for n,v in chosen}==set(expected),chosen
+    # A deliberately low-priority tail row must be eligible beyond the old cap.
+    cutoff=hashlib.sha1(struct.pack('<I',1987)+expected[-1][0].encode()).digest()
+    for n in range(2000000):
+        tail=f'TAIL PRIZE {n}'
+        if hashlib.sha1(struct.pack('<I',1987)+tail.encode()).digest()<cutoff:break
+    else:raise AssertionError('Could not construct a tail fixture')
+    chosen,_=probe(data(capacity+[(tail,12345)]),count=250002)
+    assert (tail,'12345') in [tuple(p) for p in chosen]
+    probe(data(capacity+[('INVALID TAIL',0)]),expected=1)
+    baseline,_=probe(data(fixture))
+    reordered,_=probe(data(fixture[::-1]))
+    repeated,_=probe(data(fixture+[fixture[0]]*100000+[(fixture[0][0].lower(),8000)]))
+    assert baseline==reordered==repeated,(baseline,reordered,repeated)
+    for name,value in repeated:
+        if name==fixture[0][0]:assert int(value)==fixture[0][1]
+    probe(data([('ONE',5000),('TWO',6000),('THREE',7000)]*10000),expected=1)
+    print('PASS: 1000 distinct seed prizes, $5000-$15000; quoted/BOM CSV, four unique samples, 32 seeds, 250,002-row streaming draw, late-row eligibility, duplicate/order invariance and malformed inputs.',flush=True)
 
     def play(won,slot):
         folder=root/(('win-' if won else 'loss-')+str(slot));folder.mkdir()
@@ -61,7 +88,7 @@ def run(exe,game,out):
         extra=[0x3920]+[0x5000]*slot+[0x1c0d,0x2e43,0x2044,0x324d,0x1c0d,0x1e41,0x1c0d]
         script=folder/'keys.txt';script.write_text(''.join(f'{500+n*500} {key}\n' for n,key in enumerate(SETUP+extra)))
         state=folder/'state.txt';memory=folder/'memory.bin'
-        subprocess.run([str(exe),'--headless','--no-history','--game',str(folder),'--prize-seed','1987',
+        subprocess.run([str(exe),'--headless','--no-history','--game',str(folder),'--prize-seed','0',
                         '--scenario','prize-win' if won else 'prize-loss','--timeout','90000','--script',str(script),
                         '--name-order-seed','0','--state',str(state),'--memory',str(memory)],check=True,timeout=100)
         result=dict(line.split('=',1) for line in state.read_text().splitlines())

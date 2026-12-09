@@ -73,7 +73,7 @@ NES WITH R.O.B. GAME ROOM,6500
 TAHITI FIRST CLASS TRIP,14500
 ```
 
-Use 4 to 10,000 distinct names, each up to 48 printable ASCII characters, and whole-dollar values from 1 to 999999. `NAME` also works as the prize-name header. Normal CSV quoting is supported. Duplicate normalized names and malformed rows stop loading with an error; names wrap within the four prize cards. The bundled 1,000-prize seed stays between $5,000 and $15,000. It is an original, fictional catalog inspired by 1980s game-show prizes, not a historical retail-price database. See [Prize Instructions.txt](Prize%20Instructions.txt) and [catalog inspiration and reproduction](docs/PRIZE_CATALOG.md). Older installations without the file use the original four prizes until a catalog is installed.
+Include at least four distinct names, each up to 48 printable ASCII characters, and whole-dollar values from 1 to 999999. `NAME` also works as the prize-name header. Normal CSV quoting is supported. There is no imposed CSV row count or file-size limit. Repeated normalized names count as one offer (the first value wins); malformed rows stop loading with an error; names wrap within the four prize cards. The bundled 1,000-prize seed stays between $5,000 and $15,000. It is an original, fictional catalog inspired by 1980s game-show prizes, not a historical retail-price database. See [Prize Instructions.txt](Prize%20Instructions.txt) and [catalog inspiration and reproduction](docs/PRIZE_CATALOG.md). Older installations without the file use the original four prizes until a catalog is installed.
 
 ## Shared puzzle history
 
