@@ -246,17 +246,20 @@ def run(exe,game,folder):
                 assert (state['category'],state['category2'])==category_spin_cases[name][1]
                 verify_category(state,memory,Path(str(out/'state.txt')+'.category-round-cga.bin').read_bytes())
             (out/'SNAP1.BIN').write_bytes((out/'state.txt.meter.bin').read_bytes());run_strength_smoke.verify_cover(out)
-            trace=list((out/'state.txt.trace.bin').read_bytes());assert len(trace)>46 and min(trace)==1 and max(trace)==24,trace
-            assert trace.index(24)<trace.index(1,1),trace
-            times=list(struct.unpack('<'+'I'*len(trace),(out/'state.txt.meter-times.bin').read_bytes()))
-            bottom=trace.index(1,1);first=trace.index(2);second=trace.index(2,bottom)
-            cycle_ms=times[second]-times[first]
-            original=name=='strength-original'
-            assert (650<=cycle_ms<=800) if original else (300<=cycle_ms<=430),('Unexpected actual-clock cycle',name,cycle_ms)
-            assert struct.unpack('<I',(out/'state.txt.meter-pit.bin').read_bytes())[0]==0x48d3
-            strength_cycles[name]=cycle_ms
-            assert all(abs(a-b)==1 for a,b in zip(trace,trace[1:])),trace
-            print(f'PASS: {name}: all 24 levels, both endpoints, cycle {cycle_ms}ms with game PIT divisor 48D3h.',flush=True)
+            # Category scenarios verify the completed spin and redraw below.
+            # Poll-by-poll clock sampling belongs to the dedicated meter cases.
+            if name not in category_spin_cases:
+                trace=list((out/'state.txt.trace.bin').read_bytes());assert len(trace)>46 and min(trace)==1 and max(trace)==24,trace
+                assert trace.index(24)<trace.index(1,1),trace
+                times=list(struct.unpack('<'+'I'*len(trace),(out/'state.txt.meter-times.bin').read_bytes()))
+                bottom=trace.index(1,1);first=trace.index(2);second=trace.index(2,bottom)
+                cycle_ms=times[second]-times[first]
+                original=name=='strength-original'
+                assert (650<=cycle_ms<=800) if original else (300<=cycle_ms<=430),('Unexpected actual-clock cycle',name,cycle_ms)
+                assert struct.unpack('<I',(out/'state.txt.meter-pit.bin').read_bytes())[0]==0x48d3
+                strength_cycles[name]=cycle_ms
+                assert all(abs(a-b)==1 for a,b in zip(trace,trace[1:])),trace
+                print(f'PASS: {name}: all 24 levels, both endpoints, cycle {cycle_ms}ms with game PIT divisor 48D3h.',flush=True)
             start_frame,start_slot,end_frame,end_slot,level,phase=struct.unpack('<6H',(out/'state.txt.spin.bin').read_bytes())
             phase=phase if phase<32768 else phase-65536
             assert 1<=level<=24 and phase==(24-level)*62//23-14
