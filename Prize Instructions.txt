@@ -1,7 +1,10 @@
 BONUS PRIZES
 
 Edit prizes.csv beside wof.exe. It is shared by every puzzle collection.
-Save before the bonus round; no conversion or rebuild is needed.
+Save before starting a game; no conversion or rebuild is needed.
+The entire catalog is checked at startup and before each later game.
+The four offers are kept in memory for that game, so edits during play
+take effect in the next game.
 
 Required columns: PRIZE,VALUE (NAME may replace PRIZE).
 Example:
@@ -22,6 +25,8 @@ or cents.
 Four distinct prizes are drawn randomly for each bonus offer. Up/Down moves
 the highlight; Enter confirms. Winning adds the selected prize's exact value
 to your total. Losing adds nothing. The result shows its name and value.
+The congratulations screen keeps that selected name, wrapping long names
+onto two centered lines.
 Press a fresh key to dismiss it before using the original champions menus.
 Prizes may be offered again in later games; no prize-history file is kept.
 
@@ -33,7 +38,8 @@ supply pairs. These are game values, not documented historical retail
 prices.
 
 A missing prizes.csv uses the original four prizes for older installations.
-An existing but invalid catalog reports an error instead of ignoring edits.
+An existing but invalid catalog stops loading before gameplay, with its
+file path, CSV row and reason when applicable, instead of ignoring edits.
 Keep your customized prizes.csv when installing updates.
 
 Sources and reproducible seed generation:

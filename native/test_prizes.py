@@ -59,7 +59,24 @@ def run(exe,game,out):
     invalid=[b'WRONG,HEADER\nX,5\n',data([]),data(fixture[:3]),b'PRIZE,VALUE\n"OPEN,5\n',
              data([('DUPLICATE',5000)]*4),data([('x'*49,5000)]+fixture),data([('BAD',0)]+fixture),
              data([('BAD',-1)]+fixture),data([('BAD','5000.25')]+fixture),data([('BAD','1000000')]+fixture)]
+    invalid += [data([('',5000)]+fixture),data([('NON-ASCII \u00e9',5000)]+fixture),
+                b'PRIZE,NAME,VALUE\nONE,TWO,5000\n',data(fixture,('PRIZE','WRONG'))]
     for content in invalid:probe(content,expected=1)
+    probe(data([('X'*48,999999)]+fixture))
+    reason,_=probe(data([('X'*49,5000)]+fixture),expected=1)
+    assert 'row 2' in reason['error'] and '49 characters' in reason['error'] and '48' in reason['error'],reason
+    # Exercise normal startup, without any game assets: invalid prizes must stop
+    # loading before assets, collection selection, or puzzle/history claims.
+    for index,content in enumerate(invalid):
+        folder=root/f'invalid-startup-{index}';folder.mkdir()
+        source=folder/'prizes.csv';source.write_bytes(content)
+        result=subprocess.run([str(exe),'--headless','--no-history','--game',str(folder),
+                               '--timeout','1000'],timeout=10)
+        log=(folder/'wof-native.log').read_text()
+        assert result.returncode==1 and 'PRIZES.CSV' in log and 'Fix the catalog' in log,(result.returncode,log)
+        assert str(source) in log and 'opcode' not in log and 'girl.dat' not in log,log
+        assert 'Claimed a puzzle' not in log and source.read_bytes()==content,log
+    print('PASS: invalid prize catalogs stop normal startup before asset loading or gameplay, with actionable CSV diagnostics.',flush=True)
     # Streaming draw: no row/byte cap and no array proportional to file size.
     capacity=[(f'CAPACITY {n}',1 if n%2 else 999999) for n in range(250001)]
     expected=sorted(capacity,key=lambda row:hashlib.sha1(struct.pack('<I',1987)+row[0].encode()).digest())[:4]
@@ -101,6 +118,18 @@ def run(exe,game,out):
         if hidden:
             proc=subprocess.Popen(command)
             try:
+                if slot==0:
+                    # Editing a validated catalog during play must not break the
+                    # bonus round or change its already prepared offers/payout.
+                    log=folder/'wof-native.log'
+                    deadline=time.monotonic()+10
+                    while time.monotonic()<deadline:
+                        assert proc.poll() is None,'Exited before startup validation'
+                        if log.exists() and 'bonus draw is ready' in log.read_text():break
+                        time.sleep(.01)
+                    else:raise AssertionError('No startup prize validation')
+                    catalog=b'PRIZE,VALUE\nINVALID DURING PLAY,0\n'
+                    (folder/'prizes.csv').write_bytes(catalog)
                 ready=Path(str(state)+'.prize-result.bin')
                 deadline=time.monotonic()+60
                 while not ready.exists() and time.monotonic()<deadline:
@@ -146,8 +175,28 @@ def run(exe,game,out):
         assert (result['prize_name'],int(result['prize_value'])) in fixture
         assert int(result['prize_total'])==65530+(int(result['prize_value']) if won else 0),result
         assert (folder/'prizes.csv').read_bytes()==catalog
+        log=(folder/'wof-native.log').read_text()
+        assert log.count('bonus draw is ready')==1,log
         write_rgb_png(folder/'PRIZE-SELECTION.png',Path(str(state)+'.prizes-menu.bin').read_bytes(),640,400)
         write_rgb_png(folder/'PRIZE-RESULT.png',Path(str(state)+'.prize-result.bin').read_bytes(),640,400)
+        # Inspect the original congratulations screen after the native result
+        # panel has gone. Its prize must match the CSV, including a long name,
+        # rather than revealing the original boat/bedroom/car/vacation copy.
+        congrats=Path(str(state)+'.post-prize-cga.bin').read_bytes()
+        alphabet=Path(str(state)+'.regular-round-cga.bin').read_bytes()
+        def color(cga,x,y):return (cga[(y&1)*8192+(y//2)*80+x//4]>>(6-(x&3)*2))&3
+        expected_lines=('A VERY LONG NAME FOR A SILLY','GIANT PRIZE PACKAGE') if slot==3 else ('VHS HOME THEATER',)
+        assert ' '.join(expected_lines)==result['prize_name']
+        baseline=(158 if len(expected_lines)>1 else 160) if won else 135
+        for line,label in enumerate(expected_lines):
+            left=(320-sum(6 if ch==' ' else 8 for ch in label))//2
+            for ch in label:
+                advance=6 if ch==' ' else 8
+                for y in range(7):
+                    for x in range(advance):
+                        expected=3 if ch!=' ' and color(alphabet,(ord(ch)-65)*8+x,104+y) else 0
+                        assert color(congrats,left+x,baseline-6+line*8+y)==expected,('Congratulations prize',label,ch,x,y)
+                left+=advance
         for prefix in ['post-prize','champions']:
             rgb=Path(str(state)+'.'+prefix+'-menu.bin').read_bytes()
             cga=Path(str(state)+'.'+prefix+'-cga.bin').read_bytes()
@@ -157,7 +206,7 @@ def run(exe,game,out):
                 assert rgb[y*2*640*4:(y*2+1)*640*4]==row,'Prize overlay covers '+prefix+' menu'
                 assert rgb[(y*2+1)*640*4:(y*2+2)*640*4]==row
             write_rgb_png(folder/(prefix.upper()+'-MENU.png'),rgb,640,400)
-        print(f'PASS: actual bonus {"win" if won else "loss"}, option {slot+1}: {result["prize_name"]} (${result["prize_value"]}); total ${result["prize_total"]}; acknowledgement and both champion menus work.',flush=True)
+        print(f'PASS: actual bonus {"win" if won else "loss"}, option {slot+1}: {result["prize_name"]} (${result["prize_value"]}); total ${result["prize_total"]}; CSV prize appears on congratulations; acknowledgement and both champion menus work.',flush=True)
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         list(pool.map(lambda pair:play(*pair),[(True,0),(True,3),(False,3)]))
 

@@ -4,7 +4,7 @@ A standalone Windows engine for the 1987 ShareData Wheel of Fortune game, preser
 
 ## Download and play
 
-[**Download the complete Windows game (ZIP)**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.2.5-Windows.zip)
+[**Download the complete Windows game (ZIP)**](https://github.com/mysteriouskangaroo/WoF/raw/main/releases/WoF-1.2.6-Windows.zip)
 
 Extract the ZIP into a writable folder and run `WheelOfFortune/wof.exe`. Everything needed to play is bundled; no DOSBox or developer tools are required. See [release downloads and upgrade instructions](releases/README.md).
 
@@ -63,7 +63,7 @@ python .\upgrade\check_puzzles.py 'C:\games\Wheel_Of_Fortune\PUZZLES.CSV' --repo
 
 ## Editable bonus prizes
 
-`prizes.csv` always comes from the playing folder beside `wof.exe`, independently of the selected puzzle CSV. Edit and save it before the bonus round; there is no rebuild. Each bonus offer draws four distinct names from the entire catalog, with random display positions. Use the original Up/Down keys and Enter to choose. The selected prize and its listed value appear on the result screen, and a win adds that exact value to the contestant's total. Prize offers can repeat in later games; seen-puzzle history does not track prizes.
+`prizes.csv` always comes from the playing folder beside `wof.exe`, independently of the selected puzzle CSV. Edit and save it before starting a game; there is no rebuild. The entire catalog is validated at application startup and before each later game, with the CSV row and reason reported for invalid entries. The draw is cached for that game, so edits during play take effect in the next game. Each bonus offer draws four distinct names from the entire catalog, with random display positions. Use the original Up/Down keys and Enter to choose. The selected prize and its listed value appear on the result screen, and a win adds that exact value to the contestant's total. Prize offers can repeat in later games; seen-puzzle history does not track prizes.
 
 ```csv
 PRIZE,VALUE

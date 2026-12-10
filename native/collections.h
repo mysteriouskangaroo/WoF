@@ -8,7 +8,7 @@ static bool collectionMenuActive, collectionMenuValid, collectionMenuProbe;
 static WCHAR collectionMenuPath[MAX_PATH];
 static U16 collectionMenuProbeKey;
 static U16 nextKey(bool consume);
-static void resetPrizeRound();
+static bool beginPrizeGame();
 static void convertPixels();
 static void artifact(const char *name, const void *data, U32 size);
 static void pixelRect(int x, int y, int width, int height, U32 color);
@@ -558,8 +558,9 @@ static bool showCollectionMenu() {
     return ok;
 }
 static bool beginGameCollection() {
-    resetPrizeRound();
     U32 before = timeGetTime();
+    if (!beginPrizeGame())
+        return false;
     bool ok;
     if (forceCollectionMenu || !testMode && !argumentCsvPath[0])
         ok = showCollectionMenu();

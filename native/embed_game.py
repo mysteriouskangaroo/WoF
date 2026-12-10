@@ -35,6 +35,16 @@ if data[header+0x1368:header+0x1382] != bytes.fromhex(
         'b86e0050b8dc0050b8020050b8987c50b8010050e8433b83c40a'):
     p.error('unsupported category drawing call at 137Ch')
 
+# Restore category row two after the original scoreboard/countdown clear.
+if data[header+0x172e:header+0x1747] != bytes.fromhex(
+        '2bc050b8400050b8e00050b8700050b85e0050e8fe3683c40a'):
+    p.error('unsupported scoreboard clear return at 1744h')
+
+if data[header+0x2d53:header+0x2d59] != bytes.fromhex('e8ec2083c40a'):
+    p.error('unsupported countdown clear return at 2D56h')
+if data[header+0x2372:header+0x2378] != bytes.fromhex('e84d2b83c40a'):
+    p.error('unsupported congratulations prize call at 2372h')
+
 a.output.parent.mkdir(parents=True,exist_ok=True)
 listing=a.executable.with_suffix('.extension.lst').read_text()
 symbols={}

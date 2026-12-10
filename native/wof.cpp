@@ -36,6 +36,7 @@ static bool testMode = false, interpretCsv = false, csvInitialized = false,
             scenarioCompleted = false;
 static int scenario = 0;
 static bool scenarioStarted = false, freeCaptured = false, meterSeen = false;
+static bool categorySpinCompleted, categoryRoundCaptured;
 static U32 meterTime;
 static bool originalMeterClock;
 static S64 integerFromDouble(double value);
@@ -129,6 +130,7 @@ static void drawCategoryLine() {
     writem(stack + 6, 316 - width, 2);
 }
 
+
 static U8 meterTrace[256];
 static U32 meterCount;
 static U32 meterTraceTimes[256];
@@ -197,6 +199,47 @@ static int length(const char *s) {
         n++;
     return n;
 }
+// The scoreboard refresh clears x=94..317, y=112..175 after a spin and
+// after the countdown. Redraw row two after that clear, using the same DOS
+// text renderer. Preserve the interrupted CPU and its five cleanup arguments;
+// the countdown remains free to draw over the category while it is active.
+static void redrawCategoryAfterScoreboardClear() {
+    static bool drawing;
+    static Cpu saved;
+    static U8 arguments[10];
+    U32 stack = linear(c.s[SS], (U16)reg(SP, 2));
+    if (drawing) {
+        c = saved;
+        stack = linear(c.s[SS], (U16)reg(SP, 2));
+        copy(mem + stack, arguments, sizeof(arguments));
+        drawing = false;
+        return;
+    }
+    // Other screens reuse the scoreboard routine after clearing the category.
+    // Restore row two only while row one is still visible on the game board.
+    bool visible = false;
+    for (int y = 104; y <= 110; y++)
+        for (int x = 54; x <= 78; x++)
+            visible |= mem[0xb8000 + (y & 1) * 8192 + y / 2 * 80 + x] != 0;
+    if (!visible)
+        return;
+    bool text = false;
+    for (int i = 0; i < 12; i++)
+        text |= mem[linear(c.s[DS], 0x7ca5 + i)] > ' ';
+    if (!text)
+        return;
+    saved = c;
+    copy(arguments, mem + stack, sizeof(arguments));
+    writem(stack, 1, 2);          // Original category font.
+    writem(stack + 2, 0x7ca5, 2); // Second line.
+    writem(stack + 4, 2, 2);      // Red on black.
+    writem(stack + 8, 120, 2);
+    drawCategoryLine();          // Measure and right-align the original font.
+    drawing = true;
+    push(saved.ip, 2);
+    c.ip = 0x4ec2;               // Near renderer; returns to this hook once.
+}
+
 static void writeLog(const char *s) {
     DWORD done;
     if (logHandle != INVALID_HANDLE_VALUE) {
@@ -615,7 +658,7 @@ static void dosInterrupt() {
                         c.s[CS] == 0x4000 && readm(0x40000 + GAME_METER_ACTIVE, 1);
         bool ready =
             scriptIndex < scriptCount && scriptTimes[scriptIndex] <= timeGetTime() - startTime;
-        if (scenario == 2 && meterSeen && scriptIndex == scriptCount - 1 &&
+        if ((scenario == 2 || scenario == 8) && meterSeen && scriptIndex == scriptCount - 1 &&
             timeGetTime() - meterTime < 1600)
             ready = false;
         if (ready && !keyAvailable() && (scriptIndex == 0 || blocking || selector))
@@ -1795,6 +1838,11 @@ static void captureBonusUi(bool force) {
 }
 static void scenarioPoll() {
     U32 ds = 0x2ef30;
+    if (scenario == 8 && csvInitialized && keyHead >= 8 && instruction_ip == 0x4d35 &&
+        !categoryRoundCaptured) {
+        artifact("category-round-cga.bin", mem + 0xb8000, 16384);
+        categoryRoundCaptured = true;
+    }
     if (scenario == 5 && c.s[CS] == 0x1000 && c.ip == 0x0103 && readm(ds + 0x4808, 2) == 0) {
         writeLog("Opening contestant scenario completed");
         scenarioCompleted = stopped = true;
@@ -1812,6 +1860,7 @@ static void scenarioPoll() {
         copy(mem + 0x10ec0, stub, sizeof(stub));
         if (scenario == 6 || scenario == 7)
             writem(0x10ec0 + 16, 65530, 2);
+        artifact("regular-round-cga.bin", mem + 0xb8000, 16384);
         c.ip = 0xec0;
         scenarioStarted = true;
         return;
@@ -1846,7 +1895,7 @@ static void scenarioPoll() {
     }
     // Capture at the original wheel routine's RET, before cash/lose-turn/
     // bankrupt handling diverges. A keyboard checkpoint misses non-cash spins.
-    if (scenario == 2 && meterSeen && !readm(0x40000 + GAME_METER_ACTIVE, 1) && c.s[CS] == 0x1000 &&
+    if ((scenario == 2 || scenario == 8) && meterSeen && !readm(0x40000 + GAME_METER_ACTIVE, 1) && c.s[CS] == 0x1000 &&
         c.ip == 0x0d76) {
         U16 summary[6] = {startFrame,
                           startSlot,
@@ -1857,8 +1906,16 @@ static void scenarioPoll() {
         artifact("spin.bin", summary, sizeof(summary));
         artifact("trace.bin", meterTrace, meterCount);
         artifact("meter-times.bin", meterTraceTimes, meterCount * sizeof(U32));
-        writeLog("Strength scenario completed");
-        scenarioCompleted = stopped = true;
+        if (scenario == 8 && !categorySpinCompleted) {
+            // Diagnostic: run the original scoreboard/countdown cleanup after
+            // the real spin, then capture at the same return boundary.
+            categorySpinCompleted = true;
+            push(0x0d76, 2);
+            c.ip = 0x1722;
+        } else {
+            writeLog("Strength scenario completed");
+            scenarioCompleted = stopped = true;
+        }
     }
 }
 static void updateHost() {
@@ -1876,7 +1933,7 @@ static void updateHost() {
         timerDebt -= pitDivisor;
         host_interrupt(8);
     }
-    if (scenario == 2 && readm(0x40000 + GAME_METER_ACTIVE, 1)) {
+    if ((scenario == 2 || scenario == 8) && readm(0x40000 + GAME_METER_ACTIVE, 1)) {
         if (!meterSeen) {
             meterSeen = true;
             meterTime = now;
@@ -2236,6 +2293,7 @@ extern "C" void WINAPI WinMainCRTStartup() {
                        : lstrcmpA(value, "starter") == 0       ? 5
                        : lstrcmpA(value, "prize-win") == 0     ? 6
                        : lstrcmpA(value, "prize-loss") == 0    ? 7
+                       : lstrcmpA(value, "category-refresh") == 0 ? 8
                                                                : 0;
             testMode = true;
         } else if (lstrcmpA(arg, "--interpret-csv") == 0)
@@ -2444,6 +2502,11 @@ extern "C" void WINAPI WinMainCRTStartup() {
     logHandle = CreateFileA(logPath, GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS,
                             FILE_ATTRIBUTE_NORMAL, 0);
     writeLog("Wheel of Fortune native Win32 compatibility engine");
+    if (!preparePrizes()) {
+        if (logHandle != INVALID_HANDLE_VALUE)
+            CloseHandle(logHandle);
+        ExitProcess(1);
+    }
     timeBeginPeriod(1);
     loadGame();
     loadScript();
@@ -2464,10 +2527,10 @@ extern "C" void WINAPI WinMainCRTStartup() {
                     scenarioCompleted = stopped = true;
                     break;
                 }
+                if (prizeOffered && (c.ip == 0x2372 || c.ip == 0x2375))
+                    drawPrizeCongratulations();
                 if (c.ip == 0x20c0) {
-                    if (!beginPrizeRound())
-                        break;
-                    prizeMenuActive = true;
+                    prizeOffered = prizeMenuActive = true;
                 } else if (prizeMenuActive && (c.ip == 0x401b || c.ip == 0x4069))
                     prizeCursor = readm(linear(c.s[SS], (reg(BP, 2) - 4) & 65535), 2) % 4;
                 else if (prizeMenuActive && c.ip == 0x21ae) {
@@ -2481,10 +2544,10 @@ extern "C" void WINAPI WinMainCRTStartup() {
                     wsprintfA(message, "Selected bonus prize: %s ($%u)",
                               prizeChoices[prizeSelected].name, prizeChoices[prizeSelected].value);
                     writeLog(message);
-                } else if (prizesLoaded && c.ip == 0x3248) {
+                } else if (prizeOffered && c.ip == 0x3248) {
                     if (!awardPrize())
                         break;
-                } else if (prizesLoaded && c.ip == 0x2361) {
+                } else if (prizeOffered && c.ip == 0x2361) {
                     // Original cleanup clears 480A at 23B0 before acknowledgement.
                     // Keep the result stable while its native panel is still visible.
                     prizeWasWon = readm(0x2ef30 + 0x480a, 2) != 0;
@@ -2507,6 +2570,8 @@ extern "C" void WINAPI WinMainCRTStartup() {
                     applyNextSeat(); // Keep the original displayed seat order.
                 else if (c.ip == 0x137c || c.ip == 0x137f)
                     drawCategoryLine();
+                else if (c.ip == 0x1744 || c.ip == 0x2d56)
+                    redrawCategoryAfterScoreboardClear();
                 else if (c.ip >= 0x0a84 && c.ip <= 0x34c1)
                     applyNameRow();
             }
@@ -2572,7 +2637,7 @@ extern "C" void WINAPI WinMainCRTStartup() {
                 if (stopped)
                     break;
             }
-            if (scenario == 2 && c.s[CS] == 0x1000 && c.ip == 0x0d76) {
+            if ((scenario == 2 || scenario == 8) && c.s[CS] == 0x1000 && c.ip == 0x0d76) {
                 scenarioPoll();
                 if (stopped)
                     break;

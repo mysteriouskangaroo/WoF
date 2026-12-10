@@ -7,15 +7,21 @@ struct Prize {
 static Prize prizeChoices[4];
 static U64 prizeCount;
 static U32 prizeSeed;
-static bool fixedPrizeSeed, prizesLoaded, prizeMenuActive, prizeResultActive;
+static bool fixedPrizeSeed, prizesLoaded, prizeOffered, prizeMenuActive, prizeResultActive, prizeGameStarted;
 static U32 prizeCursor, prizeSelected;
 static bool prizeAnswerInjected, prizeWasWon, prizeResultAcknowledged;
+static U16 prizeCongratulationsNext;
+static bool prizeCongratulationsSecond;
 static char prizeProbePath[MAX_PATH];
 static const char *prizeError;
+static char prizeErrorBuffer[512];
+static bool prizeFileMissing;
 static void resetPrizeRound() {
-    prizesLoaded = prizeMenuActive = prizeResultActive = false;
+    prizesLoaded = prizeOffered = prizeMenuActive = prizeResultActive = false;
     prizeCursor = prizeSelected = prizeCount = 0;
     prizeAnswerInjected = prizeWasWon = prizeResultAcknowledged = false;
+    prizeCongratulationsNext = 0;
+    prizeCongratulationsSecond = false;
 }
 static bool prizeValue(const char *text, U32 *value) {
     *value = 0;
@@ -29,8 +35,7 @@ static bool prizeValue(const char *text, U32 *value) {
     return *value >= 1 && *value <= 999999;
 }
 // Diagnostic row count has no 32-bit wrap; avoid a CRT 64-bit division helper.
-static void prizeCountText(char text[24]) {
-    U64 value = prizeCount;
+static void prizeCountText(char text[24], U64 value = prizeCount) {
     char reverse[24];
     unsigned n = 0;
     do {
@@ -51,6 +56,16 @@ static void prizeCountText(char text[24]) {
     while (n)
         text[at++] = reverse[--n];
     text[at] = 0;
+}
+static bool invalidPrize(const char *detail, U64 row = 0) {
+    char number[24];
+    prizeCountText(number, row);
+    if (row)
+        wsprintfA(prizeErrorBuffer, "PRIZES.CSV row %s: %s", number, detail);
+    else
+        wsprintfA(prizeErrorBuffer, "PRIZES.CSV: %s", detail);
+    prizeError = prizeErrorBuffer;
+    return false;
 }
 // A seeded name priority lets us retain only four records. Repeated names
 // receive the same priority, so they cannot bias the draw or occupy two cards.
@@ -80,11 +95,12 @@ static bool loadPrizes(const char *path, U32 seed) {
     reader.held = -2;
     reader.file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING,
                               FILE_ATTRIBUTE_NORMAL, 0);
-    prizeError =
-        "PRIZES.CSV needs PRIZE (or NAME),VALUE, at least four distinct names of at most 48 "
-        "ASCII characters, and whole-dollar values 1..999999.";
-    if (reader.file == INVALID_HANDLE_VALUE)
-        return false;
+    prizeFileMissing = false;
+    if (reader.file == INVALID_HANDLE_VALUE) {
+        DWORD error = GetLastError();
+        prizeFileMissing = error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+        return invalidPrize("Cannot open the prize catalog for reading.");
+    }
     HCRYPTPROV provider = 0;
     if (!CryptAcquireContextW(&provider, 0, 0, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT)) {
         CloseHandle(reader.file);
@@ -93,7 +109,7 @@ static bool loadPrizes(const char *path, U32 seed) {
     }
     Prize sample[4];
     U8 priorities[4][20];
-    U64 count = 0;
+    U64 count = 0, row = 0;
     unsigned filled = 0;
     U32 random = seed ^ 0x50525a31;
     bool header = false, ok = true;
@@ -101,48 +117,51 @@ static bool loadPrizes(const char *path, U32 seed) {
     int first = reader.get();
     if (first == 0xef) {
         if (reader.get() != 0xbb || reader.get() != 0xbf)
-            ok = false;
+            ok = invalidPrize("Invalid UTF-8 byte-order mark.");
     } else
         reader.unget(first);
     while (ok && delimiter != 0) {
+        row++;
         char name[256] = {0}, value[256] = {0}, field[256];
         int column = 0;
         bool any = false;
         do {
             bool bad = false;
             if (!csvField(&reader, field, &bad, &delimiter)) {
-                ok = false;
+                ok = invalidPrize("Malformed CSV; check quoting and delimiters.", row);
                 break;
             }
             any |= field[0] != 0;
             if (!header) {
                 if (bad) {
-                    ok = false;
+                    ok = invalidPrize("Column headers must use printable ASCII.", row);
                     break;
                 }
                 if (!lstrcmpA(field, "PRIZE") || !lstrcmpA(field, "NAME")) {
                     if (nameColumn != -1) {
-                        ok = false;
+                        ok = invalidPrize("Use only one PRIZE (or NAME) column.", row);
                         break;
                     }
                     nameColumn = column;
                 }
                 if (!lstrcmpA(field, "VALUE")) {
                     if (valueColumn != -1) {
-                        ok = false;
+                        ok = invalidPrize("Use only one VALUE column.", row);
                         break;
                     }
                     valueColumn = column;
                 }
             } else if (column == nameColumn || column == valueColumn) {
                 if (bad) {
-                    ok = false;
+                    ok = invalidPrize(column == nameColumn
+                                          ? "Prize names must use printable ASCII and at most 48 characters."
+                                          : "VALUE must be a whole-dollar integer from 1 to 999999.", row);
                     break;
                 }
                 lstrcpyA(column == nameColumn ? name : value, field);
             }
             if (++column > 256) {
-                ok = false;
+                ok = invalidPrize("Too many CSV columns (maximum 256).", row);
                 break;
             }
         } while (delimiter == 1);
@@ -152,13 +171,23 @@ static bool loadPrizes(const char *path, U32 seed) {
             continue;
         if (!header) {
             header = nameColumn >= 0 && valueColumn >= 0;
-            ok = header;
+            ok = header || invalidPrize("Required columns are PRIZE (or NAME) and VALUE.", row);
             continue;
         }
         Prize record;
         zero(&record, sizeof(record));
-        if (!name[0] || length(name) > 48 || !prizeValue(value, &record.value)) {
-            ok = false;
+        if (!name[0]) {
+            ok = invalidPrize("Prize name is empty.", row);
+            break;
+        }
+        if (length(name) > 48) {
+            char detail[128];
+            wsprintfA(detail, "Prize name is %d characters; maximum is 48: %.64s", length(name), name);
+            ok = invalidPrize(detail, row);
+            break;
+        }
+        if (!prizeValue(value, &record.value)) {
+            ok = invalidPrize("VALUE must be a whole-dollar integer from 1 to 999999.", row);
             break;
         }
         count++;
@@ -190,8 +219,14 @@ static bool loadPrizes(const char *path, U32 seed) {
     }
     CryptReleaseContext(provider, 0);
     CloseHandle(reader.file);
-    if (!ok || reader.error || !header || filled < 4)
+    if (!ok)
         return false;
+    if (reader.error)
+        return invalidPrize("Could not read the complete prize catalog.", row);
+    if (!header)
+        return invalidPrize("Required columns are PRIZE (or NAME) and VALUE.");
+    if (filled < 4)
+        return invalidPrize("Include at least four distinct prize names.");
     // Sort by priority first so CSV order cannot affect the displayed draw.
     for (unsigned i = 0; i < 4; i++)
         for (unsigned j = i + 1; j < 4; j++)
@@ -217,7 +252,9 @@ static bool loadPrizes(const char *path, U32 seed) {
     prizeCount = count;
     return true;
 }
-static bool beginPrizeRound() {
+// Read and validate the entire catalog before play, retaining only the draw.
+// Gameplay never reopens the file, so edits cannot invalidate an ongoing game.
+static bool preparePrizes() {
     if (prizesLoaded)
         return true;
     char path[MAX_PATH];
@@ -225,8 +262,13 @@ static bool beginPrizeRound() {
     if (!loadPrizes(path, fixedPrizeSeed
                               ? prizeSeed
                               : timeGetTime() ^ GetCurrentProcessId() ^ readm(0x46c, 4))) {
-        if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) {
-            host_fault(prizeError);
+        if (!prizeFileMissing) {
+            char message[1024];
+            wsprintfA(message, "%s\r\n\r\n%s\r\n\r\nFix the catalog and restart the game.", path, prizeError);
+            writeLog(message);
+            exitCode = 1;
+            if (!headless && !hiddenWindow)
+                MessageBoxA(window, message, "Prize catalog error", MB_OK | MB_ICONERROR);
             return false;
         }
         // Older installations can still play until their optional catalog is installed.
@@ -241,8 +283,69 @@ static bool beginPrizeRound() {
         writeLog("No prizes.csv; using the original four prizes.");
     }
     prizesLoaded = true;
+    char count[24], message[128];
+    prizeCountText(count);
+    wsprintfA(message, "Validated %s prize rows before gameplay; bonus draw is ready.", count);
+    writeLog(message);
     prizeCursor = prizeSelected = 0;
     return true;
+}
+static bool beginPrizeGame() {
+    // The first game uses the draw already validated at application startup.
+    // Later games reload before collection selection or any puzzle/history claim.
+    if (prizeGameStarted)
+        resetPrizeRound();
+    prizeGameStarted = true;
+    return preparePrizes();
+}
+// Replace the original 20-character prize copy on the congratulations screen.
+// Its 50-byte local buffer holds the <=48-character CSV name plus two NULs.
+// Repeat the verified near text call for a second centered line when needed.
+static void drawPrizeCongratulations() {
+    U32 stack = linear(c.s[SS], (U16)reg(SP, 2));
+    if (c.ip == 0x2375) {
+        if (!prizeCongratulationsNext) {
+            prizeCongratulationsSecond = false;
+            return;
+        }
+        writem(stack + 2, prizeCongratulationsNext, 2);
+        writem(stack + 8, readm(stack + 8, 2) + 8, 2);
+        prizeCongratulationsNext = 0;
+        prizeCongratulationsSecond = true;
+        c.ip = 0x2372;
+    } else if (!prizeCongratulationsSecond) {
+        const char *name = prizeChoices[prizeSelected].name;
+        int size = length(name), first = size;
+        if (size > 32) {
+            first = 32;
+            if (name[first] != ' ') {
+                int space = first;
+                while (space && name[space] != ' ')
+                    space--;
+                if (space >= size - 32)
+                    first = space;
+            }
+        }
+        int next = first;
+        while (name[next] == ' ')
+            next++;
+        U16 offset = (U16)readm(stack + 2, 2);
+        U32 text = linear(c.s[DS], offset);
+        copy(mem + text, name, first);
+        mem[text + first] = 0;
+        if (next < size) {
+            prizeCongratulationsNext = offset + first + 1;
+            copy(mem + text + first + 1, name + next, size - next + 1);
+            if (readm(stack + 8, 2) == 160)
+                writem(stack + 8, 158, 2); // Leave the total at baseline 175 clear.
+        }
+    }
+    U32 font = linear(c.s[DS], 0x77f0 + readm(stack, 2) * 0x70);
+    U32 text = linear(c.s[DS], readm(stack + 2, 2));
+    int width = 0;
+    for (int i = 0; i < 32 && mem[text + i]; i++)
+        width += mem[text + i] == ' ' ? mem[font + 12] : mem[font + 6] + mem[font + 13];
+    writem(stack + 6, (320 - width) / 2 + 1, 2);
 }
 // Pause at the original result-to-champions boundary. Pump Windows input and
 // paint the result without executing CPU instructions or accumulating IRQs.

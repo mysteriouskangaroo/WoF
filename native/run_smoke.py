@@ -52,9 +52,10 @@ def verify_video(folder,state,memory,window):
         colors=write_rgb_png(folder/'WINDOWS-SURFACE.png',image[8:],width,height)
         assert colors==set(palette),'Actual GDI output has missing or incorrect colors'
 
-def verify_category(state,memory):
-    def color(x,y):
-        value=memory[0xb8000+(y&1)*8192+(y//2)*80+x//4]
+def verify_category(state,memory,reference=None):
+    def color(x,y,cga=None):
+        at=(y&1)*8192+(y//2)*80+x//4
+        value=memory[0xb8000+at] if cga is None else cga[at]
         return (value>>(6-(x&3)*2))&3
     # Compare A-Z glyphs against the game's own alphabet on this initial screen.
     # This checks actual original-font rendering, both baselines, spaces and
@@ -72,7 +73,7 @@ def verify_category(state,memory):
                     actual=color(left+x,104+line*10+y)
                     if ch==' ':expected=0
                     elif 'A'<=ch<='Z':
-                        expected=2 if color((ord(ch)-65)*8+x,104+y) else 0
+                        expected=2 if color((ord(ch)-65)*8+x,104+y,reference) else 0
                     else:continue
                     assert actual==expected,('category glyph',key,label,ch,x,y,actual,expected)
             if ch=='.':
@@ -195,6 +196,14 @@ def run(exe,game,folder):
     }
     for name,(category,_) in category_cases.items():
         jobs[name]=('round',f'PUZZLE,CATEGORY\nLABEL TEST,{category}\n'.encode(),[],False)
+    category_spin_cases={
+        'category-spin-before-after':('BEFORE & AFTER',('    BEFORE &','       AFTER')),
+        'category-spin-words':category_cases['category-words'],
+        'category-spin-overflow':category_cases['category-overflow'],
+    }
+    for name,(category,_) in category_spin_cases.items():
+        jobs[name]=('category-refresh',f'PUZZLE,CATEGORY,DATE\nLABEL TEST,{category},1995\n'.encode(),
+                    [0x3920,0x3b00,0x3b00],False)
     jobs['strength-original']=jobs['strength'][:3]+(False,)
     strength_cycles={}
     for label,date in [('eighties','10/1/84*'),('tens','6/15/2019'),('invalid-date','not a date')]:
@@ -232,7 +241,10 @@ def run(exe,game,folder):
             verify_bonus_ui(out)
         else:
             assert state['decade']=="90's"
-            assert ' '.join(state['board'].split())=='STRENGTH METER TEST'
+            assert ' '.join(state['board'].split())==('LABEL TEST' if name in category_spin_cases else 'STRENGTH METER TEST')
+            if name in category_spin_cases:
+                assert (state['category'],state['category2'])==category_spin_cases[name][1]
+                verify_category(state,memory,Path(str(out/'state.txt')+'.category-round-cga.bin').read_bytes())
             (out/'SNAP1.BIN').write_bytes((out/'state.txt.meter.bin').read_bytes());run_strength_smoke.verify_cover(out)
             trace=list((out/'state.txt.trace.bin').read_bytes());assert len(trace)>46 and min(trace)==1 and max(trace)==24,trace
             assert trace.index(24)<trace.index(1,1),trace
