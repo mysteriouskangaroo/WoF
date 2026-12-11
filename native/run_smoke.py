@@ -244,7 +244,22 @@ def run(exe,game,folder):
             assert ' '.join(state['board'].split())==('LABEL TEST' if name in category_spin_cases else 'STRENGTH METER TEST')
             if name in category_spin_cases:
                 assert (state['category'],state['category2'])==category_spin_cases[name][1]
-                verify_category(state,memory,Path(str(out/'state.txt')+'.category-round-cga.bin').read_bytes())
+                reference=Path(str(out/'state.txt')+'.category-round-cga.bin').read_bytes()
+                verify_category(state,memory,reference)
+                # The real spin entry clears the countdown before the wheel
+                # starts. A later scoreboard redraw can hide this corruption.
+                for stage in ('spin-clear','accepted-consonant'):
+                    snapshot=bytearray(memory)
+                    snapshot[0xb8000:0xbc000]=(out/f'state.txt.category-{stage}-cga.bin').read_bytes()
+                    verify_category(state,snapshot,reference)
+                countdown=(out/'state.txt.category-countdown-cga.bin').read_bytes()
+                # TIME REMAINING is redrawn over the category while active.
+                # Check its T against the original font on the alphabet row.
+                def color(cga,x,y):
+                    return (cga[(y&1)*8192+(y//2)*80+x//4]>>(6-(x&3)*2))&3
+                for y in range(7):
+                    for x in range(8):
+                        assert color(countdown,114+x,114+y)==(2 if color(reference,19*8+x,104+y) else 0),('countdown T',x,y)
             (out/'SNAP1.BIN').write_bytes((out/'state.txt.meter.bin').read_bytes());run_strength_smoke.verify_cover(out)
             # Category scenarios verify the completed spin and redraw below.
             # Poll-by-poll clock sampling belongs to the dedicated meter cases.

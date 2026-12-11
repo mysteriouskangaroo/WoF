@@ -37,6 +37,7 @@ static bool testMode = false, interpretCsv = false, csvInitialized = false,
 static int scenario = 0;
 static bool scenarioStarted = false, freeCaptured = false, meterSeen = false;
 static bool categorySpinCompleted, categoryRoundCaptured;
+static bool categoryLetterInjected;
 static U32 meterTime;
 static bool originalMeterClock;
 static S64 integerFromDouble(double value);
@@ -199,11 +200,27 @@ static int length(const char *s) {
         n++;
     return n;
 }
-// The scoreboard refresh clears x=94..317, y=112..175 after a spin and
-// after the countdown. Redraw row two after that clear, using the same DOS
-// text renderer. Preserve the interrupted CPU and its five cleanup arguments;
-// the countdown remains free to draw over the category while it is active.
-static void redrawCategoryAfterScoreboardClear() {
+// Scoreboard refresh and the smaller turn-action clears both erase row two.
+// The latter clear x=115..294/314, y=112..121 when starting a spin, buying a
+// vowel, solving, rejecting a vowel as a consonant, or accepting a consonant.
+// Restore after every verified clear, before its original argument cleanup.
+// TIME REMAINING is still drawn afterward and can cover row two while active.
+static bool isCategoryClearReturn(U16 ip) {
+    switch (ip) {
+    case 0x022e: // Computer turn.
+    case 0x030d: // Spin.
+    case 0x0388: // Buy a vowel.
+    case 0x046b: // Accepted vowel.
+    case 0x05b3: // Solve.
+    case 0x093e: // Rejected vowel in consonant selection.
+    case 0x0982: // Accepted consonant.
+    case 0x1744: // Full scoreboard.
+    case 0x2d56: // Countdown setup.
+        return true;
+    }
+    return false;
+}
+static void redrawCategoryAfterClear() {
     static bool drawing;
     static Cpu saved;
     static U8 arguments[10];
@@ -660,6 +677,11 @@ static void dosInterrupt() {
             scriptIndex < scriptCount && scriptTimes[scriptIndex] <= timeGetTime() - startTime;
         if ((scenario == 2 || scenario == 8) && meterSeen && scriptIndex == scriptCount - 1 &&
             timeGetTime() - meterTime < 1600)
+            ready = false;
+        // Keep category gameplay fixtures on a cash wedge so they continue
+        // through the real consonant selector after the completed spin.
+        if (scenario == 8 && meterSeen && scriptIndex == scriptCount - 1 &&
+            readm(0x40000 + GAME_STRENGTH_LEVEL, 2) != 16)
             ready = false;
         if (ready && !keyAvailable() && (scriptIndex == 0 || blocking || selector))
             enqueue(scriptKeys[scriptIndex++]);
@@ -1843,6 +1865,14 @@ static void scenarioPoll() {
         artifact("category-round-cga.bin", mem + 0xb8000, 16384);
         categoryRoundCaptured = true;
     }
+    if (scenario == 8 && categorySpinCompleted && !categoryLetterInjected &&
+        instruction_ip == 0x4d48 && readm(linear(c.s[SS], reg(SP, 2)), 2) == 0x08d6) {
+        // Complete the real consonant selector so its countdown-strip clear
+        // is checked independently of the spin-entry and scoreboard clears.
+        artifact("category-countdown-cga.bin", mem + 0xb8000, 16384);
+        enqueue(0x264c); // L in LABEL TEST.
+        categoryLetterInjected = true;
+    }
     if (scenario == 5 && c.s[CS] == 0x1000 && c.ip == 0x0103 && readm(ds + 0x4808, 2) == 0) {
         writeLog("Opening contestant scenario completed");
         scenarioCompleted = stopped = true;
@@ -1903,15 +1933,13 @@ static void scenarioPoll() {
                           (U16)readm(ds + 0x690, 2),
                           (U16)readm(0x40000 + GAME_LOCKED_STRENGTH, 2),
                           (U16)readm(0x40000 + GAME_SELECTED_PHASE, 2)};
-        artifact("spin.bin", summary, sizeof(summary));
-        artifact("trace.bin", meterTrace, meterCount);
-        artifact("meter-times.bin", meterTraceTimes, meterCount * sizeof(U32));
+        if (!categorySpinCompleted) {
+            artifact("spin.bin", summary, sizeof(summary));
+            artifact("trace.bin", meterTrace, meterCount);
+            artifact("meter-times.bin", meterTraceTimes, meterCount * sizeof(U32));
+        }
         if (scenario == 8 && !categorySpinCompleted) {
-            // Diagnostic: run the original scoreboard/countdown cleanup after
-            // the real spin, then capture at the same return boundary.
-            categorySpinCompleted = true;
-            push(0x0d76, 2);
-            c.ip = 0x1722;
+            categorySpinCompleted = true; // Continue through real letter selection.
         } else {
             writeLog("Strength scenario completed");
             scenarioCompleted = stopped = true;
@@ -2570,8 +2598,8 @@ extern "C" void WINAPI WinMainCRTStartup() {
                     applyNextSeat(); // Keep the original displayed seat order.
                 else if (c.ip == 0x137c || c.ip == 0x137f)
                     drawCategoryLine();
-                else if (c.ip == 0x1744 || c.ip == 0x2d56)
-                    redrawCategoryAfterScoreboardClear();
+                else if (isCategoryClearReturn(c.ip))
+                    redrawCategoryAfterClear();
                 else if (c.ip >= 0x0a84 && c.ip <= 0x34c1)
                     applyNameRow();
             }
@@ -2641,6 +2669,17 @@ extern "C" void WINAPI WinMainCRTStartup() {
                 scenarioPoll();
                 if (stopped)
                     break;
+            }
+            if (scenario == 8 && c.s[CS] == 0x1000) {
+                if (c.ip == 0x0310)
+                    artifact("category-spin-clear-cga.bin", mem + 0xb8000, 16384);
+                else if (c.ip == 0x0985) {
+                    artifact("category-accepted-consonant-cga.bin", mem + 0xb8000, 16384);
+                    // Also exercise the full scoreboard refresh after the
+                    // real selection; stop at the recorded spin boundary.
+                    push(0x0d76, 2);
+                    c.ip = 0x1722;
+                }
             }
             if (!interpretCsv && c.s[CS] == 0x4000 && c.ip == 0) {
                 nativeInitializeCsv();

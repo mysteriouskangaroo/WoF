@@ -35,6 +35,17 @@ if data[header+0x1368:header+0x1382] != bytes.fromhex(
         'b86e0050b8dc0050b8020050b8987c50b8010050e8433b83c40a'):
     p.error('unsupported category drawing call at 137Ch')
 
+# Each turn-action path independently clears the countdown strip, including
+# spin entry and the consonant/vowel/solve paths. Protect their full arguments
+# and near calls, since the host restores row two at their return boundaries.
+for site,width in [(0x022b,200),(0x030a,180),(0x0385,180),(0x0468,180),
+                   (0x05b0,200),(0x093b,180),(0x097f,180)]:
+    expected=(bytes.fromhex('2bc050b8090050b8')+struct.pack('<H',width)+
+              bytes.fromhex('50b8790050b8730050e8')+
+              struct.pack('<H',(0x4e82-site-3)&0xffff)+bytes.fromhex('83c40a'))
+    if data[header+site-19:header+site+6]!=expected:
+        p.error(f'unsupported turn countdown clear at {site:04X}h')
+
 # Restore category row two after the original scoreboard/countdown clear.
 if data[header+0x172e:header+0x1747] != bytes.fromhex(
         '2bc050b8400050b8e00050b8700050b85e0050e8fe3683c40a'):
