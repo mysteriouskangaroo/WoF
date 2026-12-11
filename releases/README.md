@@ -4,7 +4,7 @@
 
 [Older releases](old/) include their original manifests and checksums.
 
-Version 1.2.7 fixes category line two being erased by the smaller countdown clears between turn actions, including spinning, buying vowels, solving and selecting consonants. Both lines keep their right alignment and overflow ellipses; the active countdown can still cover line two. All 1.2.6 prize validation, selected-prize display and puzzle collections are included.
+Version 1.2.7 fixes category line two being erased by the smaller countdown clears between turn actions, including spinning, buying vowels, solving and selecting consonants. Both lines keep their right alignment and overflow ellipses; the active countdown can still cover line two. The wheel also starts smoothly in rounds 2 and 3, with its animation and prize-slot counters matching the newly drawn position. All 1.2.6 prize validation, selected-prize display and puzzle collections are included.
 
 Extract the entire ZIP into a writable folder and run `WheelOfFortune/wof.exe` or `Play.bat`. The ZIP includes the Windows game, artwork, default and arcade CSV collections, and player instructions. No developer tools or DOSBox are needed. Do not use GitHub's source-code ZIP as the player download.
 

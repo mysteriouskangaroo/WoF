@@ -38,6 +38,7 @@ static int scenario = 0;
 static bool scenarioStarted = false, freeCaptured = false, meterSeen = false;
 static bool categorySpinCompleted, categoryRoundCaptured;
 static bool categoryLetterInjected;
+static bool roundWheelStarted[3], roundWheelFrameCaptured[3], roundWheelSlotCaptured[3];
 static U32 meterTime;
 static bool originalMeterClock;
 static S64 integerFromDouble(double value);
@@ -87,6 +88,14 @@ static void applyRoundSeat() {
     U32 round = readm(0x2ef30 + 0x4808, 2);
     if (round < 3)
         setreg(AX, playerAtRow(round), 2);
+}
+// The original round-start draw always paints wheel frame zero and prize
+// slot zero. Synchronize both counters there; carrying the previous round's
+// landing into the next first spin makes its first redraw jump to that phase.
+static void resetRoundWheel() {
+    U32 ds = linear(c.s[DS], 0);
+    writem(ds + 0x68e, 0, 2);
+    writem(ds + 0x690, 0, 2);
 }
 static void applyNextSeat() {
     // Preserve the requested displayed seat order after randomizing occupants.
@@ -1858,6 +1867,50 @@ static void captureBonusUi(bool force) {
         artifact("bonus-free-clock.bin", timing, sizeof(timing));
     }
 }
+// Diagnostic only: finish a real spin, then enter the next original round
+// setup. This avoids solving puzzles while retaining the previous wheel state
+// and exercising the actual setup, drawing, seat selection and wheel routines.
+static void scenarioRoundWheel() {
+    U32 ds = linear(c.s[DS], 0), round = readm(ds + 0x4808, 2);
+    if (round > 2)
+        return;
+    char name[64];
+    if (c.ip == 0x0103 && !roundWheelStarted[round]) {
+        wsprintfA(name, "round-%u-start-memory.bin", round);
+        artifact(name, mem, sizeof(mem));
+        roundWheelStarted[round] = true;
+        push(0x0ec0, 2);
+        c.ip = 0x0bd4;
+    } else if (c.ip == 0x0c86 && !roundWheelFrameCaptured[round]) {
+        wsprintfA(name, "round-%u-first-frame-cga.bin", round);
+        artifact(name, mem + 0xb8000, 16384);
+        U16 frame = (U16)readm(ds + 0x68e, 2);
+        wsprintfA(name, "round-%u-first-frame.bin", round);
+        artifact(name, &frame, sizeof(frame));
+        roundWheelFrameCaptured[round] = true;
+    } else if (c.ip == 0x0cca && !roundWheelSlotCaptured[round]) {
+        wsprintfA(name, "round-%u-first-slot-cga.bin", round);
+        artifact(name, mem + 0xb8000, 16384);
+        U16 slot = (U16)readm(ds + 0x690, 2);
+        wsprintfA(name, "round-%u-first-slot.bin", round);
+        artifact(name, &slot, sizeof(slot));
+        roundWheelSlotCaptured[round] = true;
+    } else if (c.ip == 0x0ec0 && roundWheelStarted[round]) {
+        wsprintfA(name, "round-%u-end-memory.bin", round);
+        artifact(name, mem, sizeof(mem));
+        U16 award = (U16)reg(AX, 2);
+        wsprintfA(name, "round-%u-award.bin", round);
+        artifact(name, &award, sizeof(award));
+        if (round == 2) {
+            writeLog("Round wheel scenario completed");
+            scenarioCompleted = stopped = true;
+        } else {
+            writem(ds + 0x4808, round + 1, 2);
+            push(0x0ec0, 2);
+            c.ip = 0x00cc;
+        }
+    }
+}
 static void scenarioPoll() {
     U32 ds = 0x2ef30;
     if (scenario == 8 && csvInitialized && keyHead >= 8 && instruction_ip == 0x4d35 &&
@@ -2322,6 +2375,7 @@ extern "C" void WINAPI WinMainCRTStartup() {
                        : lstrcmpA(value, "prize-win") == 0     ? 6
                        : lstrcmpA(value, "prize-loss") == 0    ? 7
                        : lstrcmpA(value, "category-refresh") == 0 ? 8
+                       : lstrcmpA(value, "round-wheel") == 0      ? 9
                                                                : 0;
             testMode = true;
         } else if (lstrcmpA(arg, "--interpret-csv") == 0)
@@ -2592,6 +2646,8 @@ extern "C" void WINAPI WinMainCRTStartup() {
                 }
                 if (c.ip == 0x00ab)
                     shuffleNameRows(); // Common new-game/champion entry, before drawing.
+                else if (c.ip == 0x3539)
+                    resetRoundWheel();
                 else if (c.ip == 0x00fa)
                     applyRoundSeat(); // Top starts round 1, middle round 2, bottom round 3.
                 else if (c.ip == 0x013b)
@@ -2602,6 +2658,11 @@ extern "C" void WINAPI WinMainCRTStartup() {
                     redrawCategoryAfterClear();
                 else if (c.ip >= 0x0a84 && c.ip <= 0x34c1)
                     applyNameRow();
+            }
+            if (scenario == 9 && c.s[CS] == 0x1000) {
+                scenarioRoundWheel();
+                if (stopped)
+                    break;
             }
             if (scenario == 5 && c.s[CS] == 0x1000 && c.ip == 0x0103) {
                 scenarioPoll();

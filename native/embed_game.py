@@ -30,6 +30,16 @@ for site,base in row_sites.items():
 if data[header+0x137:header+0x142] != bytes.fromhex('ff06e67c833ee67c027e06'):
     p.error('unsupported next-player instruction site at 0137h')
 
+# New-round wheel drawing always uses sprite zero for both the wheel and
+# prize strip. The native host resets their counters at this function entry.
+if data[header+0x3539:header+0x357c] != bytes.fromhex(
+        '558bec33c0e82d62'
+        'b8480050b8120050b87c00502bc050b80400bab70f5250e8731583c40c'
+        'b84b0050b8050050b87a0050b8120050b80400ba7d0d5250e8551583c40c'):
+    p.error('unsupported round-start wheel drawing at 3539h')
+if data[header+0x0ba9:header+0x0bac] != bytes.fromhex('e88d29'):
+    p.error('unsupported round-start wheel caller at 0BA9h')
+
 # The native category hook repeats this exact near call before ADD SP,10.
 if data[header+0x1368:header+0x1382] != bytes.fromhex(
         'b86e0050b8dc0050b8020050b8987c50b8010050e8433b83c40a'):
